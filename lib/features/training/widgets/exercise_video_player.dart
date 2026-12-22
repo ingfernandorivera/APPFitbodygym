@@ -361,6 +361,7 @@ class _ExerciseVideoPlayerState extends State<ExerciseVideoPlayer> {
     isMuted = widget.startMuted;
     controller = VideoPlayerController.networkUrl(Uri.parse(widget.url));
     initialization = controller.initialize().then((_) {
+      if (!mounted) return;
       controller.setLooping(true);
       controller.setVolume(isMuted ? 0.0 : 1.0);
       if (widget.autoPlay) {

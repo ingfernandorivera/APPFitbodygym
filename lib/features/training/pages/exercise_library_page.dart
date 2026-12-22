@@ -94,7 +94,10 @@ class _ExerciseCard extends StatelessWidget {
         expandedCrossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (exercise.mediaStatus == 'video' && exercise.mediaUrl != null) ...[
-            ExerciseVideoPlayer(url: exercise.mediaUrl!),
+            ExerciseVideoPlayer(
+              key: ValueKey(exercise.mediaUrl),
+              url: exercise.mediaUrl!,
+            ),
             const SizedBox(height: 12),
           ],
           Text(
