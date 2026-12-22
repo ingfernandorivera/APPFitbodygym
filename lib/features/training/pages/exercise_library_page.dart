@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/exercise_catalog_repository.dart';
 import '../models/workout_plan.dart';
 import '../widgets/exercise_video_player.dart';
+import 'session_alternatives.dart';
 
 class ExerciseLibraryPage extends StatefulWidget {
   const ExerciseLibraryPage({
@@ -197,6 +198,11 @@ class _ExerciseCard extends StatelessWidget {
           ),
           Text(exercise.commonMistakes),
           const SizedBox(height: 10),
+          if (canChooseAlternatives)
+            TextButton(
+              onPressed: () => editSessionAlternatives(context, exercise),
+              child: const Text('Elegir alternativas'),
+            ),
           const Text(
             'Alternativa',
             style: TextStyle(fontWeight: FontWeight.w700),

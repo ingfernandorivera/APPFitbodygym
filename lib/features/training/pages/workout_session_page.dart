@@ -8,6 +8,7 @@ import '../models/workout_plan.dart';
 import '../models/workout_session.dart';
 import '../widgets/exercise_video_player.dart';
 import 'exercise_detail_page.dart';
+import 'session_alternatives.dart';
 import 'workout_result_page.dart';
 
 class WorkoutSessionPage extends StatefulWidget {
@@ -893,6 +894,27 @@ class _WorkoutSessionPageState extends State<WorkoutSessionPage> {
                         ),
                       ),
                       TextButton(
+                        onPressed: saving || input.sets.any((s) => s.completed)
+                            ? null : () async {
+                            final chosen = await chooseSessionAlternative(
+                              context, widget.day.exercises[inputs.indexOf(input)].stableId);
+                            if (!mounted || chosen == null || saving) return;
+                            setState(() {
+                              input.exercise = chosen.copyWith(
+                                sets: input.sets.length,
+                                targetMin: ex.minReps,
+                                targetMax: ex.maxReps,
+                                restSeconds: ex.restSeconds,
+                              );
+                              for (final set in input.sets) {
+                                set.weight.clear();
+                              }
+                              expandedExerciseId = input.exercise.stableId;
+                            });
+                          },
+                        child: const Text('Ver alternativa'),
+                      ),
+                      TextButton(
                         onPressed: () => _openExerciseDetail(input),
                         child: const Text(
                           'Ver video técnica',
@@ -1013,7 +1035,7 @@ class _ExerciseInput {
         (_) => _SetInput()..reps.text = exercise.minReps.toString(),
       );
 
-  final WorkoutExercise exercise;
+  WorkoutExercise exercise;
   final List<_SetInput> sets;
   final notes = TextEditingController();
   bool discomfort = false;
