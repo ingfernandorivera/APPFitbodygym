@@ -18,6 +18,16 @@ class ExerciseLibraryPage extends StatefulWidget {
 class _ExerciseLibraryPageState extends State<ExerciseLibraryPage> {
   String query = '';
   String group = 'Todos';
+  String equipment = 'all';
+  static const equipmentLabels = {
+    'all': 'Todos los equipos',
+    'dumbbell': 'Mancuernas',
+    'barbell': 'Barra',
+    'cable': 'Polea',
+    'machine': 'Máquina',
+    'smith_machine': 'Máquina Smith',
+    'bodyweight': 'Peso corporal',
+  };
   static const muscleGroups = {
     'Brazos': {'Bíceps', 'Tríceps', 'Antebrazos'},
     'Pecho': {'Pecho'},
@@ -54,6 +64,9 @@ class _ExerciseLibraryPageState extends State<ExerciseLibraryPage> {
           }
           final normalized = query.trim().toLowerCase();
           final exercises = snapshot.data!.exercises.where((exercise) {
+            if (equipment != 'all' && exercise.equipment != equipment) {
+              return false;
+            }
             final selected = muscleGroups[group];
             if (selected != null &&
                 !exercise.primaryMuscles.any(selected.contains)) {
@@ -97,6 +110,18 @@ class _ExerciseLibraryPageState extends State<ExerciseLibraryPage> {
                       onSelected: (_) => setState(() => group = label),
                     ),
                 ],
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                initialValue: equipment,
+                decoration: const InputDecoration(labelText: 'Equipo'),
+                items: [
+                  for (final item in equipmentLabels.entries)
+                    DropdownMenuItem(value: item.key, child: Text(item.value)),
+                ],
+                onChanged: (value) {
+                  if (value != null) setState(() => equipment = value);
+                },
               ),
               const SizedBox(height: 12),
               ...exercises.map((exercise) => _ExerciseCard(exercise: exercise)),
