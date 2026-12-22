@@ -17,6 +17,23 @@ class ExerciseLibraryPage extends StatefulWidget {
 
 class _ExerciseLibraryPageState extends State<ExerciseLibraryPage> {
   String query = '';
+  String group = 'Todos';
+  static const muscleGroups = {
+    'Brazos': {'Bíceps', 'Tríceps', 'Antebrazos'},
+    'Pecho': {'Pecho'},
+    'Espalda': {'Espalda', 'Trapecio', 'Escápulas', 'Zona lumbar'},
+    'Hombros': {'Hombros'},
+    'Piernas': {
+      'Piernas',
+      'Cuádriceps',
+      'Isquiotibiales',
+      'Aductores',
+      'Pantorrillas',
+    },
+    'Glúteos': {'Glúteos'},
+    'Abdomen': {'Abdomen', 'Core', 'Oblicuos'},
+    'Cardio': {'Cardio'},
+  };
   late Future<CatalogResult> exercisesFuture;
 
   @override
@@ -37,7 +54,15 @@ class _ExerciseLibraryPageState extends State<ExerciseLibraryPage> {
           }
           final normalized = query.trim().toLowerCase();
           final exercises = snapshot.data!.exercises.where((exercise) {
+            final selected = muscleGroups[group];
+            if (selected != null &&
+                !exercise.primaryMuscles.any(selected.contains)) {
+              return false;
+            }
             return normalized.isEmpty ||
+                exercise.primaryMuscles.any(
+                  (m) => m.toLowerCase().contains(normalized),
+                ) ||
                 exercise.name.toLowerCase().contains(normalized) ||
                 exercise.muscleGroup.toLowerCase().contains(normalized);
           }).toList();
@@ -61,6 +86,19 @@ class _ExerciseLibraryPageState extends State<ExerciseLibraryPage> {
                 onChanged: (value) => setState(() => query = value),
               ),
               const SizedBox(height: 16),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  for (final label in ['Todos', ...muscleGroups.keys])
+                    ChoiceChip(
+                      label: Text(label),
+                      selected: group == label,
+                      onSelected: (_) => setState(() => group = label),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
               ...exercises.map((exercise) => _ExerciseCard(exercise: exercise)),
               if (exercises.isEmpty)
                 const Padding(
@@ -82,12 +120,32 @@ class _ExerciseCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final filename =
+        Uri.tryParse(exercise.mediaUrl ?? '')?.pathSegments.lastOrNull ?? '';
+    final thumbnail = filename.toLowerCase().replaceAll(
+      RegExp('[^a-z0-9]+'),
+      '_',
+    );
+    const fallback = Icon(Icons.fitness_center, size: 24);
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       child: ExpansionTile(
-        leading: const CircleAvatar(
-          child: Icon(Icons.fitness_center, size: 18),
+        leading: SizedBox(
+          width: 68,
+          height: 52,
+          child: thumbnail.isEmpty || exercise.mediaStatus != 'video'
+              ? fallback
+              : ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Image.asset(
+                    'assets/images/exercise_thumbnails/$thumbnail.jpg',
+                    fit: BoxFit.contain,
+                    excludeFromSemantics: true,
+                    errorBuilder: (context, error, stackTrace) => fallback,
+                  ),
+                ),
         ),
+
         title: Text(exercise.name),
         subtitle: Text('${exercise.muscleGroup} · ${exercise.difficulty}'),
         childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
