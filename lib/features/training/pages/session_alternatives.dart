@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/config/supabase_config.dart';
 import '../data/exercise_catalog_repository.dart';
+import '../data/exercise_catalog.dart';
 import '../models/workout_plan.dart';
 import '../widgets/exercise_video_player.dart';
 
@@ -11,36 +12,54 @@ bool get canChooseAlternatives =>
 
 Future<WorkoutExercise?> chooseSessionAlternative(
   BuildContext context,
-  String id,
-) => _open(context, id, false);
+  WorkoutExercise exercise,
+) => _open(context, exercise, false);
 
 Future<void> editSessionAlternatives(
   BuildContext context,
   WorkoutExercise exercise,
 ) async {
-  await _open(context, exercise.stableId, true);
+  await _open(context, exercise, true);
 }
 
 Future<WorkoutExercise?> _open(
   BuildContext context,
-  String id,
+  WorkoutExercise exercise,
   bool edit,
 ) async {
+  final original =
+      ExerciseCatalog.exercises
+          .where(
+            (e) =>
+                e.stableId == exercise.stableId ||
+                e.id == exercise.id ||
+                ExerciseCatalogRepository.normalize(e.name) ==
+                    ExerciseCatalogRepository.normalize(exercise.name),
+          )
+          .firstOrNull ??
+      exercise;
+  final sourceIds = {
+    original.id,
+    original.stableId,
+    exercise.stableId,
+  }.toList();
   Future<List<(WorkoutExercise, bool)>> load() async {
     final db = Supabase.instance.client;
     final rows = await db
         .from('trainer_exercise_alternatives')
         .select('alternative_id')
-        .eq('exercise_id', id);
+        .inFilter('exercise_id', sourceIds);
     final approved = rows.map((r) => r['alternative_id']).toSet();
     final catalog = await const ExerciseCatalogRepository().load();
     return [
       for (final e in catalog)
-        if (e.stableId != id &&
-            (edit || approved.contains(e.stableId)) &&
+        if (!sourceIds.contains(e.stableId) &&
+            !sourceIds.contains(e.id) &&
+            (edit ||
+                (approved.contains(e.stableId) || approved.contains(e.id))) &&
             e.mediaStatus == 'video' &&
             (e.mediaUrl?.isNotEmpty ?? false))
-          (e, approved.contains(e.stableId)),
+          (e, (approved.contains(e.stableId) || approved.contains(e.id))),
     ];
   }
 
@@ -99,14 +118,17 @@ Future<WorkoutExercise?> _open(
                                     );
                                     if (value == true) {
                                       await table.upsert({
-                                        'exercise_id': id,
+                                        'exercise_id': original.stableId,
                                         'alternative_id': e.stableId,
                                       }, ignoreDuplicates: true);
                                     } else {
                                       await table
                                           .delete()
-                                          .eq('exercise_id', id)
-                                          .eq('alternative_id', e.stableId);
+                                          .inFilter('exercise_id', sourceIds)
+                                          .inFilter('alternative_id', [
+                                            e.id,
+                                            e.stableId,
+                                          ]);
                                     }
                                     if (ctx.mounted) {
                                       refresh(() => future = load());

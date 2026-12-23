@@ -897,7 +897,7 @@ class _WorkoutSessionPageState extends State<WorkoutSessionPage> {
                         onPressed: saving || input.sets.any((s) => s.completed)
                             ? null : () async {
                             final chosen = await chooseSessionAlternative(
-                              context, widget.day.exercises[inputs.indexOf(input)].stableId);
+                              context, widget.day.exercises[inputs.indexOf(input)]);
                             if (!mounted || chosen == null || saving) return;
                             setState(() {
                               input.exercise = chosen.copyWith(
