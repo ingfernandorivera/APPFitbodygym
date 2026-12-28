@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/app_colors.dart';
 import '../data/exercise_catalog_repository.dart';
 import '../models/workout_plan.dart';
 import '../widgets/exercise_video_player.dart';
+import '../widgets/muscle_map.dart';
 import 'session_alternatives.dart';
 
 class ExerciseLibraryPage extends StatefulWidget {
@@ -47,6 +49,21 @@ class _ExerciseLibraryPageState extends State<ExerciseLibraryPage> {
   };
   late Future<CatalogResult> exercisesFuture;
 
+  Future<void> openMuscleMap() async {
+    FocusScope.of(context).unfocus();
+    final selection = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      constraints: const BoxConstraints(maxWidth: 480),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      builder: (_) => SafeArea(child: MuscleMap(selected: group)),
+    );
+    if (mounted && selection != null) {
+      setState(() => group = selection);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -64,11 +81,13 @@ class _ExerciseLibraryPageState extends State<ExerciseLibraryPage> {
             return const Center(child: CircularProgressIndicator());
           }
           final normalized = query.trim().toLowerCase();
+          final selected = group == 'Todos'
+              ? null
+              : muscleGroups[group] ?? {group};
           final exercises = snapshot.data!.exercises.where((exercise) {
             if (equipment != 'all' && exercise.equipment != equipment) {
               return false;
             }
-            final selected = muscleGroups[group];
             if (selected != null &&
                 !exercise.primaryMuscles.any(selected.contains)) {
               return false;
@@ -99,7 +118,32 @@ class _ExerciseLibraryPageState extends State<ExerciseLibraryPage> {
                 leading: const Icon(Icons.search),
                 onChanged: (value) => setState(() => query = value),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      icon: const Icon(
+                        Icons.accessibility_new_rounded,
+                        color: AppColors.brand,
+                      ),
+                      label: Text(
+                        group == 'Todos'
+                            ? 'Mapa corporal'
+                            : 'Mapa corporal · $group',
+                      ),
+                      onPressed: openMuscleMap,
+                    ),
+                  ),
+                  if (group != 'Todos')
+                    IconButton(
+                      tooltip: 'Quitar filtro muscular',
+                      icon: const Icon(Icons.close),
+                      onPressed: () => setState(() => group = 'Todos'),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
                 runSpacing: 4,
@@ -125,7 +169,12 @@ class _ExerciseLibraryPageState extends State<ExerciseLibraryPage> {
                 },
               ),
               const SizedBox(height: 12),
-              ...exercises.map((exercise) => _ExerciseCard(exercise: exercise)),
+              ...exercises.map(
+                (exercise) => _ExerciseCard(
+                  key: ValueKey(exercise.stableId),
+                  exercise: exercise,
+                ),
+              ),
               if (exercises.isEmpty)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 40),
@@ -140,7 +189,7 @@ class _ExerciseLibraryPageState extends State<ExerciseLibraryPage> {
 }
 
 class _ExerciseCard extends StatelessWidget {
-  const _ExerciseCard({required this.exercise});
+  const _ExerciseCard({super.key, required this.exercise});
 
   final WorkoutExercise exercise;
 
