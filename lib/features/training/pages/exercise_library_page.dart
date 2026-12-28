@@ -193,6 +193,58 @@ class _ExerciseCard extends StatelessWidget {
 
   final WorkoutExercise exercise;
 
+  // Some video URLs come from Supabase and may change independently of local assets.
+  static const thumbnailsById = {
+    'hammer_curl_dumbbell': '041_curl_martillo_mancuernas_mp4.jpg',
+    'low_pulley_bicep_curl': '042_curl_biceps_polea_baja_mp4.jpg',
+    'cable_hammer_curl': '043_curl_martillo_cuerda_polea_mp4.jpg',
+    'tricep_extension_machine': '044_extension_triceps_maquina_loop_5s_mp4.jpg',
+    'rope_tricep_pushdown': '045_jalon_triceps_cuerda_mp4.jpg',
+    'assisted_dip': '048_fondo_asistido_mp4.jpg',
+    'leg_press': '049_prensa_inclinada_de_piernas_mp4.jpg',
+    'leg_press_high_feet': '050_prensa_con_pies_altos_mp4.jpg',
+    'belt_squat': '052_belt_squat_loop_5s_mp4.jpg',
+    'belt_squat_sumo': '053_belt_squat_sumo_loop_5s_mp4.jpg',
+    'squat_barbell': '054_sentadilla_trasera_barra_loop_5s_mp4.jpg',
+    'front_squat_barbell': '055_sentadilla_frontal_barra_loop_5s_mp4.jpg',
+    'sumo_squat_barbell': '056_sentadilla_sumo_barra_loop_5s_mp4.jpg',
+    'smith_machine_squat': '057_sentadilla_smith_loop_5s_mp4.jpg',
+    'bulgarian_split_squat_smith':
+        '058_sentadilla_bulgara_smith_mujer_loop_5s_1_mp4.jpg',
+    'dumbbell_lunge': '059_zancada_mancuernas_loop_5s_mp4.jpg',
+    'romanian_deadlift_barbell': '061_peso_muerto_rumano_barra_loop_5s_mp4.jpg',
+    'dumbbell_rdl': '062_peso_muerto_rumano_con_mancuernas_mp4.jpg',
+    'deadlift_sumo': '063_peso_muerto_sumo_mp4.jpg',
+    'hip_thrust_smith': '064_hip_thrust_en_smith_mp4.jpg',
+    'glute_extension_machine': '065_extension_de_gluteo_en_maquina_mp4.jpg',
+    'cable_glute_kickback': '066_patada_de_gluteo_en_polea_mp4.jpg',
+    'cable_pull_through': '067_pull_through_en_polea_mp4.jpg',
+    'seated_hip_abduction_machine':
+        '068_abduccion_de_cadera_en_maquina_descargable_mp4.jpg',
+    'cable_hip_abduction':
+        '069_abduccion_de_cadera_en_polea_descarga_nueva_mp4.jpg',
+    'cable_hip_adduction': '070_aduccion_de_cadera_en_polea_descargar_mp4.jpg',
+    'leg_extension_bilateral': '071_extension_de_cuadriceps_bilateral_mp4.jpg',
+    'leg_extension_unilateral':
+        '072_extension_de_cuadriceps_unilateral_descargable_mp4.jpg',
+    'leg_press_calf_raise': '073_elevacion_talones_prensa_mp4.jpg',
+    'standing_calf_raise_smith': '074_elevacion_talones_de_pie_smith_mp4.jpg',
+    'machine_crunch':
+        '075_crunch_abdominal_en_maquina_descarga_directa_mp4.jpg',
+    'kneeling_cable_crunch': '076_crunch_arrodillado_en_polea_mp4.jpg',
+    'hyperextension_45': '079_hiperextension_a_45_grados_mp4.jpg',
+    'hyperextension_hip_extension':
+        '080_extension_de_cadera_en_banco_de_hiperextension_a_45_grados_loop_15s_2_mp4.jpg',
+    'treadmill_walk': '081_caminata_en_caminadora_mp4.jpg',
+    'treadmill_run': '082_carrera_en_caminadora_mp4.jpg',
+    'stair_climber': '083_escaladora_peldanos_mp4.jpg',
+    'elliptical_trainer': '084_entrenamiento_eliptica_mp4.jpg',
+    'spinning_bike': '085_bicicleta_de_spinning_mp4.jpg',
+    'belt_squat_calf_raise': '088_elevacion_talones_belt_squat_mp4.jpg',
+    'glute_bridge_smith':
+        '093_puente_de_gluteo_en_maquina_smith_vertical_mp4.jpg',
+  };
+
   @override
   Widget build(BuildContext context) {
     final filename =
@@ -201,6 +253,11 @@ class _ExerciseCard extends StatelessWidget {
       RegExp('[^a-z0-9]+'),
       '_',
     );
+    final asset =
+        thumbnailsById[exercise.id] ??
+        (thumbnail.isNotEmpty && exercise.mediaStatus == 'video'
+            ? '$thumbnail.jpg'
+            : null);
     const fallback = Icon(Icons.fitness_center, size: 24);
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
@@ -208,12 +265,12 @@ class _ExerciseCard extends StatelessWidget {
         leading: SizedBox(
           width: 68,
           height: 52,
-          child: thumbnail.isEmpty || exercise.mediaStatus != 'video'
+          child: asset == null
               ? fallback
               : ClipRRect(
                   borderRadius: BorderRadius.circular(8),
                   child: Image.asset(
-                    'assets/images/exercise_thumbnails/$thumbnail.jpg',
+                    'assets/images/exercise_thumbnails/$asset',
                     fit: BoxFit.contain,
                     excludeFromSemantics: true,
                     errorBuilder: (context, error, stackTrace) => fallback,

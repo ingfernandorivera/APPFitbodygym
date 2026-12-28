@@ -51,7 +51,7 @@ void main() {
       expect(find.text('Mapa corporal · Bíceps'), findsOneWidget);
       expect(find.text('Curl alterno con mancuernas'), findsOneWidget);
       expect(find.text('Curl de bíceps con barra corta'), findsNothing);
-      expect(find.byType(Image), findsWidgets);
+      expect(find.byType(Image), findsNWidgets(2));
       await tap('Mapa corporal · Bíceps');
       await tap('De espaldas');
       await selectMuscle(51, 116);
