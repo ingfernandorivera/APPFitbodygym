@@ -158,6 +158,7 @@ class _ExerciseLibraryPageState extends State<ExerciseLibraryPage> {
               ),
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
+                isExpanded: true,
                 initialValue: equipment,
                 decoration: const InputDecoration(labelText: 'Equipo'),
                 items: [
