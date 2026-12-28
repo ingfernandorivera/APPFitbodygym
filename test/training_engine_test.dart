@@ -536,7 +536,7 @@ void main() {
         fetchRows: () async => [
           {
             'id': 'uuid',
-            'name': 'Jalón al pecho',
+            'name': 'Jalón al pecho con agarre ancho',
             'muscle_group': 'Espalda',
             'equipment': 'Máquina',
             'media_type': 'video',

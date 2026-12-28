@@ -18,14 +18,17 @@ void main() {
       }
     });
 
-    test('los 35 ejercicios con videos en Supabase Storage tienen mediaUrl público', () {
+    test('los 74 ejercicios con videos en Supabase Storage tienen mediaUrl público único', () {
       final exercisesWithVideo = ExerciseCatalog.exercises.where((e) => e.mediaStatus == 'video').toList();
-      expect(exercisesWithVideo.length, greaterThanOrEqualTo(35));
+      expect(exercisesWithVideo.length, 74);
 
+      final mediaUrls = <String>[];
       for (final e in exercisesWithVideo) {
         expect(e.mediaUrl, isNotNull);
         expect(e.mediaUrl!, contains('supabase.co/storage/v1/object/public/exercise-videos/'));
+        mediaUrls.add(e.mediaUrl!);
       }
+      expect(mediaUrls.toSet().length, exercisesWithVideo.length);
     });
 
     test('Belt squat tiene cero compresión en columna y es permitido para problemas lumbares', () {

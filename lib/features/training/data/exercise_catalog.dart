@@ -311,8 +311,7 @@ abstract final class ExerciseCatalog {
       commonMistakes: 'Tirar la barra por detrás de la nuca o balancearse.',
       alternative: 'Dominada asistida.',
       difficulty: 'Intermedio',
-      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/Jal%C3%B3n%20al%20pecho%20con%20agarre%20ancho.mp4',
-      mediaStatus: 'video',
+      mediaStatus: 'missing',
     ),
     WorkoutExercise(
       id: 'lat_pulldown_close_neutral',
@@ -854,7 +853,8 @@ abstract final class ExerciseCatalog {
       commonMistakes: 'Despegar los codos del torso.',
       alternative: 'Curl martillo en polea con cuerda.',
       difficulty: 'Intermedio',
-      mediaStatus: 'missing',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/041_curl_martillo_mancuernas.mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'low_pulley_bicep_curl',
@@ -874,7 +874,8 @@ abstract final class ExerciseCatalog {
       commonMistakes: 'Permitir que el cable jale los codos hacia delante.',
       alternative: 'Curl con barra corta.',
       difficulty: 'Intermedio',
-      mediaStatus: 'missing',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/042_curl_biceps_polea_baja.mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'cable_hammer_curl',
@@ -894,7 +895,8 @@ abstract final class ExerciseCatalog {
       commonMistakes: 'Abrir los codos lateralmente.',
       alternative: 'Curl martillo con mancuernas.',
       difficulty: 'Intermedio',
-      mediaStatus: 'missing',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/043_curl_martillo_cuerda_polea.mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'tricep_extension_machine',
@@ -914,7 +916,8 @@ abstract final class ExerciseCatalog {
       commonMistakes: 'Despegar los tríceps de la base de apoyo.',
       alternative: 'Jalón de tríceps en polea.',
       difficulty: 'Intermedio',
-      mediaStatus: 'missing',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/044_extension_triceps_maquina_loop_5s.mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'rope_tricep_pushdown',
@@ -995,7 +998,8 @@ abstract final class ExerciseCatalog {
       commonMistakes: 'Bajar demasiado comprometiendo la cápsula del hombro.',
       alternative: 'Press de banca cerrado o fondos en banco.',
       difficulty: 'Intermedio',
-      mediaStatus: 'missing',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/048%20Fondo%20asistido.mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'leg_press',
@@ -1015,7 +1019,8 @@ abstract final class ExerciseCatalog {
       commonMistakes: 'Bloquear las rodillas arriba o despegar la pelvis del respaldo.',
       alternative: 'Sentadilla en belt squat.',
       difficulty: 'Intermedio',
-      mediaStatus: 'missing',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/049.%20Prensa%20inclinada%20de%20piernas.mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'leg_press_high_feet',
@@ -1035,7 +1040,8 @@ abstract final class ExerciseCatalog {
       commonMistakes: 'Despegar los talones de la plataforma.',
       alternative: 'Hip thrust en Smith.',
       difficulty: 'Intermedio',
-      mediaStatus: 'missing',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/050.%20Prensa%20con%20pies%20altos.mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'leg_press_wide_stance',
@@ -1075,7 +1081,8 @@ abstract final class ExerciseCatalog {
       commonMistakes: 'Perder la verticalidad del torso.',
       alternative: 'Prensa inclinada de piernas. (Ideal: Cero carga axial en columna).',
       difficulty: 'Intermedio',
-      mediaStatus: 'missing',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/052_belt_squat_loop_5s.mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'belt_squat_sumo',
@@ -1095,7 +1102,8 @@ abstract final class ExerciseCatalog {
       commonMistakes: 'Pies demasiado adelantados respecto al centro de gravedad.',
       alternative: 'Prensa con postura amplia.',
       difficulty: 'Intermedio',
-      mediaStatus: 'missing',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/053_belt_squat_sumo_loop_5s.mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'squat_barbell',
@@ -1115,7 +1123,8 @@ abstract final class ExerciseCatalog {
       commonMistakes: 'Flexionar la columna lumbar hacia delante. Contraindicado con hernia o lumbalgia.',
       alternative: 'Sentadilla en belt squat o Prensa.',
       difficulty: 'Intermedio',
-      mediaStatus: 'missing',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/054_sentadilla_trasera_barra_loop_5s.mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'front_squat_barbell',
@@ -1135,7 +1144,8 @@ abstract final class ExerciseCatalog {
       commonMistakes: 'Bajar los codos dejando caer la barra.',
       alternative: 'Belt squat o Prensa.',
       difficulty: 'Intermedio',
-      mediaStatus: 'missing',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/055_sentadilla_frontal_barra_loop_5s.mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'sumo_squat_barbell',
@@ -1155,7 +1165,8 @@ abstract final class ExerciseCatalog {
       commonMistakes: 'Dejar que las rodillas se cierren hacia adentro.',
       alternative: 'Sentadilla sumo en belt squat.',
       difficulty: 'Intermedio',
-      mediaStatus: 'missing',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/056_sentadilla_sumo_barra_loop_5s.mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'smith_machine_squat',
@@ -1175,7 +1186,8 @@ abstract final class ExerciseCatalog {
       commonMistakes: 'Colocar los pies demasiado atrás forzando las rodillas.',
       alternative: 'Prensa de piernas.',
       difficulty: 'Intermedio',
-      mediaStatus: 'missing',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/057_sentadilla_smith_loop_5s.mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'bulgarian_split_squat_smith',
@@ -1195,7 +1207,8 @@ abstract final class ExerciseCatalog {
       commonMistakes: 'Despegar el talón del pie delantero.',
       alternative: 'Zancadas con mancuernas.',
       difficulty: 'Intermedio',
-      mediaStatus: 'missing',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/058_sentadilla_bulgara_smith_mujer_loop_5s%20(1).mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'dumbbell_lunge',
@@ -1215,7 +1228,8 @@ abstract final class ExerciseCatalog {
       commonMistakes: 'Paso demasiado corto o golpear la rodilla trasera contra el suelo.',
       alternative: 'Prensa de piernas.',
       difficulty: 'Intermedio',
-      mediaStatus: 'missing',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/059_zancada_mancuernas_loop_5s.mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'deadlift_conventional',
@@ -1255,7 +1269,8 @@ abstract final class ExerciseCatalog {
       commonMistakes: 'Alejar la barra del cuerpo o flexionar excesivamente las rodillas. Evitar en lesión lumbar.',
       alternative: 'Hip thrust en Smith o extensión de cadera en máquina.',
       difficulty: 'Intermedio',
-      mediaStatus: 'missing',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/061_peso_muerto_rumano_barra_loop_5s.mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'dumbbell_rdl',
@@ -1275,7 +1290,8 @@ abstract final class ExerciseCatalog {
       commonMistakes: 'Perder la lordosis lumbar natural.',
       alternative: 'Puente de glúteos o máquina de glúteos.',
       difficulty: 'Intermedio',
-      mediaStatus: 'missing',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/062.%20Peso%20muerto%20rumano%20con%20mancuernas.mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'deadlift_sumo',
@@ -1295,7 +1311,8 @@ abstract final class ExerciseCatalog {
       commonMistakes: 'Elevar la cadera antes que el pecho.',
       alternative: 'Prensa con postura amplia.',
       difficulty: 'Intermedio',
-      mediaStatus: 'missing',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/063_Peso_Muerto_Sumo.mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'hip_thrust_smith',
@@ -1315,7 +1332,8 @@ abstract final class ExerciseCatalog {
       commonMistakes: 'Hiperextender la zona lumbar en lugar de bloquear con los glúteos.',
       alternative: 'Extensión de glúteos en máquina.',
       difficulty: 'Intermedio',
-      mediaStatus: 'missing',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/064_Hip_Thrust_en_Smith.mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'glute_extension_machine',
@@ -1335,7 +1353,8 @@ abstract final class ExerciseCatalog {
       commonMistakes: 'Compensar rotando la cadera lateralmente.',
       alternative: 'Patada de glúteo en polea.',
       difficulty: 'Intermedio',
-      mediaStatus: 'missing',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/065_Extension_de_Gluteo_en_Maquina.mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'cable_glute_kickback',
@@ -1355,7 +1374,8 @@ abstract final class ExerciseCatalog {
       commonMistakes: 'Arquear la columna al patear.',
       alternative: 'Extensión de glúteo en máquina.',
       difficulty: 'Intermedio',
-      mediaStatus: 'missing',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/066_Patada_de_Gluteo_en_Polea.mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'cable_pull_through',
@@ -1375,7 +1395,8 @@ abstract final class ExerciseCatalog {
       commonMistakes: 'Tirar con los brazos en lugar de extender la cadera.',
       alternative: 'Hip thrust.',
       difficulty: 'Intermedio',
-      mediaStatus: 'missing',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/067_Pull-through_en_polea.mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'seated_hip_abduction_machine',
@@ -1395,7 +1416,8 @@ abstract final class ExerciseCatalog {
       commonMistakes: 'Despegar la espalda del respaldo.',
       alternative: 'Abducción en polea.',
       difficulty: 'Intermedio',
-      mediaStatus: 'missing',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/068_Abduccion_de_Cadera_en_Maquina_Descargable.mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'cable_hip_abduction',
@@ -1415,7 +1437,8 @@ abstract final class ExerciseCatalog {
       commonMistakes: 'Inclinar el torso compensando el movimiento.',
       alternative: 'Abducción en máquina.',
       difficulty: 'Intermedio',
-      mediaStatus: 'missing',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/069_Abduccion_de_Cadera_en_Polea_Descarga_Nueva.mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'cable_hip_adduction',
@@ -1435,7 +1458,8 @@ abstract final class ExerciseCatalog {
       commonMistakes: 'Girar la cadera hacia el cable.',
       alternative: 'Prensa con postura amplia.',
       difficulty: 'Intermedio',
-      mediaStatus: 'missing',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/070_Aduccion_de_Cadera_en_Polea_Descargar.mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'leg_extension_bilateral',
@@ -1455,7 +1479,8 @@ abstract final class ExerciseCatalog {
       commonMistakes: 'Bloquear bruscamente las rodillas en la extensión máxima.',
       alternative: 'Prensa inclinada.',
       difficulty: 'Intermedio',
-      mediaStatus: 'missing',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/071_Extension_de_Cuadriceps_Bilateral.mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'leg_extension_unilateral',
@@ -1475,7 +1500,8 @@ abstract final class ExerciseCatalog {
       commonMistakes: 'Despegar la pelvis del asiento.',
       alternative: 'Extensión bilateral.',
       difficulty: 'Intermedio',
-      mediaStatus: 'missing',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/072_Extension_de_Cuadriceps_Unilateral_Descargable.mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'leg_press_calf_raise',
@@ -1495,7 +1521,8 @@ abstract final class ExerciseCatalog {
       commonMistakes: 'Flexionar las rodillas rebotando el peso.',
       alternative: 'Elevación de talones de pie en Smith.',
       difficulty: 'Intermedio',
-      mediaStatus: 'missing',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/073_elevacion_talones_prensa.mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'standing_calf_raise_smith',
@@ -1515,7 +1542,8 @@ abstract final class ExerciseCatalog {
       commonMistakes: 'No bajar los talones para conseguir estiramiento completo.',
       alternative: 'Elevación de talones en prensa.',
       difficulty: 'Intermedio',
-      mediaStatus: 'missing',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/074_elevacion_talones_de_pie_smith.mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'machine_crunch',
@@ -1535,7 +1563,8 @@ abstract final class ExerciseCatalog {
       commonMistakes: 'Tirar con los brazos o impulsarse con las piernas.',
       alternative: 'Crunch arrodillado en polea.',
       difficulty: 'Intermedio',
-      mediaStatus: 'missing',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/075_Crunch_Abdominal_en_Maquina_Descarga_Directa.mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'kneeling_cable_crunch',
@@ -1555,7 +1584,8 @@ abstract final class ExerciseCatalog {
       commonMistakes: 'Sentarse sobre los talones en lugar de flexionar la columna.',
       alternative: 'Crunch en máquina.',
       difficulty: 'Intermedio',
-      mediaStatus: 'missing',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/076.%20Crunch%20arrodillado%20en%20polea.mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'pallof_press',
@@ -1615,7 +1645,8 @@ abstract final class ExerciseCatalog {
       commonMistakes: 'Arquear exageradamente la espalda al subir.',
       alternative: 'Superman en suelo.',
       difficulty: 'Intermedio',
-      mediaStatus: 'missing',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/079_Hiperextension_a_45_Grados.mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'hyperextension_hip_extension',
@@ -1635,7 +1666,8 @@ abstract final class ExerciseCatalog {
       commonMistakes: 'Hiperextender el cuello hacia arriba.',
       alternative: 'Hip thrust en Smith.',
       difficulty: 'Intermedio',
-      mediaStatus: 'missing',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/080_Extension_de_Cadera_en_Banco_de_Hiperextension_a_45_Grados_Loop_15s%20(2).mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'treadmill_walk',
@@ -1655,7 +1687,8 @@ abstract final class ExerciseCatalog {
       commonMistakes: 'Sujetarse firmemente de los barandales inclinándose hacia atrás.',
       alternative: 'Bicicleta de spinning.',
       difficulty: 'Intermedio',
-      mediaStatus: 'missing',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/081.%20Caminata%20en%20caminadora..mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'treadmill_run',
@@ -1675,7 +1708,8 @@ abstract final class ExerciseCatalog {
       commonMistakes: 'Aterrizar con pasos excesivamente largos golpeando talón.',
       alternative: 'Elíptica.',
       difficulty: 'Intermedio',
-      mediaStatus: 'missing',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/082.%20Carrera%20en%20caminadora..mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'stair_climber',
@@ -1695,7 +1729,8 @@ abstract final class ExerciseCatalog {
       commonMistakes: 'Apoyar el peso en los brazos sobre los manillares.',
       alternative: 'Caminadora inclinada.',
       difficulty: 'Intermedio',
-      mediaStatus: 'missing',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/083_escaladora_peldanos.mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'elliptical_trainer',
@@ -1715,7 +1750,8 @@ abstract final class ExerciseCatalog {
       commonMistakes: 'Pedalear en puntillas sin apoyar la planta del pie.',
       alternative: 'Bicicleta de spinning.',
       difficulty: 'Intermedio',
-      mediaStatus: 'missing',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/084_entrenamiento_eliptica.mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'spinning_bike',
@@ -1735,7 +1771,8 @@ abstract final class ExerciseCatalog {
       commonMistakes: 'Ajustar el sillín demasiado bajo sobrecargando las rodillas.',
       alternative: 'Caminadora.',
       difficulty: 'Intermedio',
-      mediaStatus: 'missing',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/085.%20Bicicleta%20de%20spinning.mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'hybrid_climber_elliptical',
@@ -1795,7 +1832,8 @@ abstract final class ExerciseCatalog {
       commonMistakes: 'Doblar las rodillas para elevar el peso.',
       alternative: 'Elevación de talones en prensa.',
       difficulty: 'Intermedio',
-      mediaStatus: 'missing',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/088_elevacion_talones_belt_squat.mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'unilateral_tricep_extension_machine',
@@ -1895,7 +1933,8 @@ abstract final class ExerciseCatalog {
       commonMistakes: 'Empujar con las puntas de los pies en vez de los talones.',
       alternative: 'Hip thrust en Smith.',
       difficulty: 'Intermedio',
-      mediaStatus: 'missing',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/093_Puente_de_Gluteo_en_Maquina_Smith_Vertical.mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'hyperextension_isometric_hold',
