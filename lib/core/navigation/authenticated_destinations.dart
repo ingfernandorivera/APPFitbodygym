@@ -24,13 +24,6 @@ abstract final class AuthenticatedDestinations {
     tooltip: 'Ir a Chat IA',
   );
 
-  static const info = AppNavigationDestination(
-    label: 'Info',
-    icon: Icons.schedule_outlined,
-    selectedIcon: Icons.schedule,
-    tooltip: 'Ver horarios e informacion',
-  );
-
   static const progress = AppNavigationDestination(
     label: 'Progreso',
     icon: Icons.show_chart_outlined,
@@ -45,5 +38,5 @@ abstract final class AuthenticatedDestinations {
     tooltip: 'Ir a Perfil',
   );
 
-  static const all = [home, training, aiChat, progress, info, profile];
+  static const all = [home, training, aiChat, progress, profile];
 }

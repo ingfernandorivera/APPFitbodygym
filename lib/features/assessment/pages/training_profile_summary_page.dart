@@ -177,10 +177,12 @@ class TrainingProfileSummaryPage extends StatelessWidget {
                             size: 22,
                           ),
                           const SizedBox(width: 8),
-                          Text(
-                            'Tu próximo paso',
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.bold,
+                          Expanded(
+                            child: Text(
+                              'Tu próximo paso',
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                           ),
                         ],
@@ -223,7 +225,7 @@ class TrainingProfileSummaryPage extends StatelessWidget {
                           child: Text(
                             membershipActive
                                 ? 'Preparar mi rutina en Chat IA'
-                                : 'Consultar información del gimnasio',
+                                : 'Ver horarios del gimnasio',
                             style: const TextStyle(fontWeight: FontWeight.bold),
                           ),
                         ),

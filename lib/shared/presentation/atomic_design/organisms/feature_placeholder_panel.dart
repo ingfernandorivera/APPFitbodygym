@@ -19,21 +19,20 @@ class FeaturePlaceholderPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.all(24),
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Icon(icon, size: 54, color: Theme.of(context).colorScheme.primary),
-        const SizedBox(height: 18),
-        Text(
-          title,
-          textAlign: TextAlign.center,
-          style: Theme.of(
-            context,
-          ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
+        Row(
+          children: [
+            Icon(icon, color: theme.colorScheme.primary),
+            const SizedBox(width: 12),
+            Expanded(child: Text(title, style: theme.textTheme.titleLarge)),
+          ],
         ),
-        const SizedBox(height: 10),
-        SupportingText(description, textAlign: TextAlign.center),
-        const SizedBox(height: 24),
+        const SizedBox(height: 8),
+        SupportingText(description),
+        const SizedBox(height: 8),
         ...items,
       ],
     );

@@ -3,9 +3,7 @@ import 'dart:convert';
 import 'package:fit_body_gym/core/theme/app_theme.dart';
 import 'package:fit_body_gym/features/assessment/data/training_profile_store.dart';
 import 'package:fit_body_gym/features/assessment/models/assessment_step.dart';
-import 'package:fit_body_gym/features/assessment/models/training_profile.dart';
 import 'package:fit_body_gym/features/assessment/pages/training_assessment_page.dart';
-import 'package:fit_body_gym/features/assessment/pages/training_profile_summary_page.dart';
 import 'package:fit_body_gym/features/assessment/widgets/assessment_choice.dart';
 import 'package:fit_body_gym/features/membership/pages/membership_page.dart';
 import 'package:fit_body_gym/shared/presentation/atomic_design/templates/main_navigation_template.dart';
@@ -165,23 +163,49 @@ void main() {
     tester.view.resetDevicePixelRatio();
   });
 
-  testWidgets('resumen sin membresía dirige a Info y nunca abre Chat', (
+  testWidgets('resumen sin membresía abre los horarios al final de Perfil', (
     tester,
   ) async {
-    var chat = false;
-    var info = false;
+    tester.view.physicalSize = const Size(360, 720);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    SharedPreferences.setMockInitialValues({
+      'training_profile_v2:preview': jsonEncode(legacyProfile),
+    });
     await tester.pumpWidget(
-      app(
-        TrainingProfileSummaryPage(
-          profile: TrainingProfile.fromJson(legacyProfile),
-          onOpenAiChat: () => chat = true,
-          onOpenInfo: () => info = true,
-        ),
-      ),
+      app(MembershipScreen(previewMode: true, profileLoader: () async => null)),
     );
-    await tapVisible(tester, find.text('Consultar información del gimnasio'));
-    expect(info, isTrue);
-    expect(chat, isFalse);
+    await tester.pumpAndSettle();
+    expect(find.text('Info'), findsNothing);
+
+    await tester.tap(find.text('Perfil').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Horarios').hitTestable(), findsNothing);
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -1300));
+    await tester.pumpAndSettle();
+    expect(find.text('Horarios').hitTestable(), findsOneWidget);
+    expect(find.text('Compartir app').hitTestable(), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Horarios')).dy,
+      greaterThan(tester.getTopLeft(find.text('Limitaciones')).dy),
+    );
+
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, 1300));
+    await tester.pumpAndSettle();
+    expect(find.text('Horarios').hitTestable(), findsNothing);
+
+    await tester.tap(find.text('Inicio').last);
+    await tester.pumpAndSettle();
+    await tapVisible(tester, find.text('Ver mi evaluación'));
+    expect(tester.takeException(), isNull);
+    await tapVisible(tester, find.text('Ver horarios del gimnasio'));
+    final navigation = tester.widget<MainNavigationTemplate>(
+      find.byType(MainNavigationTemplate),
+    );
+    expect(navigation.destinations[navigation.selectedIndex].label, 'Perfil');
+    expect(find.text('Horarios').hitTestable(), findsOneWidget);
   });
 
   testWidgets(

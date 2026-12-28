@@ -8,7 +8,6 @@ import '../../../shared/presentation/atomic_design/templates/main_navigation_tem
 import '../../../shared/presentation/atomic_design/templates/membership_template.dart';
 import '../../ai_chat/pages/ai_chat_page.dart';
 import '../../assessment/data/training_profile_store.dart';
-import '../../gym_info/pages/gym_info_page.dart';
 import '../../home/pages/home_page.dart';
 import '../../profile/pages/profile_page.dart';
 import '../../progress/pages/progress_page.dart';
@@ -33,6 +32,7 @@ class MembershipScreen extends StatefulWidget {
 class _MembershipScreenState extends State<MembershipScreen> {
   var selectedIndex = 0;
   var trainingRevision = 0;
+  final gymInfoKey = GlobalKey();
   late Future<Map<String, dynamic>?> profile;
   late final assessmentStore = TrainingProfileStore(
     storageUserId: widget.previewMode ? 'preview' : null,
@@ -58,6 +58,24 @@ class _MembershipScreenState extends State<MembershipScreen> {
     return MemberProfileRepository(
       Supabase.instance.client,
     ).fetchCurrentMemberProfile();
+  }
+
+  void openGymInfo() {
+    final profileIndex = AuthenticatedDestinations.all.indexOf(
+      AuthenticatedDestinations.profile,
+    );
+    setState(() => selectedIndex = profileIndex);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || selectedIndex != profileIndex) return;
+      final section = gymInfoKey.currentContext;
+      if (section != null) {
+        Scrollable.ensureVisible(
+          section,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+        );
+      }
+    });
   }
 
   @override
@@ -128,7 +146,7 @@ class _MembershipScreenState extends State<MembershipScreen> {
               membership: membership,
               previewMode: widget.previewMode,
               assessmentStore: assessmentStore,
-              onOpenInfo: () => setState(() => selectedIndex = 4),
+              onOpenInfo: openGymInfo,
               onOpenAiChat: () {
                 if (membership.active) setState(() => selectedIndex = 2);
               },
@@ -163,12 +181,12 @@ class _MembershipScreenState extends State<MembershipScreen> {
                     title: 'Progreso bloqueado',
                     icon: Icons.show_chart,
                   ),
-            const GymInfoPage(),
             ProfilePage(
+              gymInfoKey: gymInfoKey,
               membership: membership,
               previewMode: widget.previewMode,
               assessmentStore: assessmentStore,
-              onOpenInfo: () => setState(() => selectedIndex = 4),
+              onOpenInfo: openGymInfo,
               onOpenAiChat: () {
                 if (membership.active) setState(() => selectedIndex = 2);
               },

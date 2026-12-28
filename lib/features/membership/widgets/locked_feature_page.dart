@@ -25,7 +25,7 @@ class LockedFeaturePage extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             const Text(
-              'Este modulo se desbloquea cuando tu membresia aparece activa. Mientras tanto puedes usar Inicio, Info y Perfil.',
+              'Este módulo se desbloquea con una membresía activa. En Perfil puedes consultar los horarios y la información del gimnasio.',
               textAlign: TextAlign.center,
               style: TextStyle(height: 1.5),
             ),
