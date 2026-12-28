@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="es">
 <head>
   <!--
     If you are serving your web app in a path other than the root, change the
@@ -18,22 +18,59 @@
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="A new Flutter project.">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="App oficial de Fit Body Gym: rutinas personalizadas con Coach IA, biblioteca de ejercicios en video y seguimiento de progreso.">
+  <meta name="theme-color" content="#FF1838">
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="fit_body_gym">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Fit Body Gym">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
 
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
-  <title>fit_body_gym</title>
+  <title>Fit Body Gym</title>
   <link rel="manifest" href="manifest.json">
+  <style>
+    html, body {
+      background-color: #0D0D0E;
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      width: 100%;
+    }
+    #app-splash {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background-color: #0D0D0E;
+      z-index: 0;
+      pointer-events: none;
+    }
+    #app-splash img {
+      width: 112px;
+      height: 112px;
+      border-radius: 22px;
+      object-fit: contain;
+    }
+  </style>
 </head>
 <body>
+  <div id="app-splash" aria-hidden="true">
+    <img src="icons/Icon-192.png" alt="Fit Body Gym">
+  </div>
   <script>
+    // Remove splash once Flutter inserts its first frame / glass pane.
+    window.addEventListener('flutter-first-frame', () => {
+      const splash = document.getElementById('app-splash');
+      if (splash) splash.remove();
+    });
+
     // During active development, always discard Flutter's previously cached
     // application shell so GitHub Pages loads the newest deployment.
     if ('serviceWorker' in navigator) {

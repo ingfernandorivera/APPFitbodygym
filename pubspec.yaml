@@ -61,6 +61,7 @@ flutter:
   uses-material-design: true
 
   assets:
+    - assets/images/fit_body_gym_logo.png
     - assets/images/exercise_thumbnails/
     - assets/images/body_fat/
 
