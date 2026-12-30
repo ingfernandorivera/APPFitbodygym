@@ -10,6 +10,7 @@ class AiChatService {
     required List<Map<String, String>> history,
     Map<String, dynamic>? trainingProfile,
     Map<String, dynamic>? activeWorkout,
+    Map<String, dynamic>? progressSummary,
   }) async {
     final response = await (_client ?? Supabase.instance.client).functions
         .invoke(
@@ -19,6 +20,7 @@ class AiChatService {
             'history': history,
             'trainingProfile': trainingProfile,
             'activeWorkout': activeWorkout,
+            'progressSummary': ?progressSummary,
             'catalog': ExerciseCatalog.exercises
                 .map((e) => e.toJson())
                 .toList(),

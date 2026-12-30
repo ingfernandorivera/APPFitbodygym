@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../data/exercise_catalog.dart';
-import '../data/training_rules.dart';
+import '../data/progression_engine.dart';
 import '../data/workout_history_store.dart';
 import '../models/workout_plan.dart';
 import '../models/workout_session.dart';
@@ -21,6 +21,8 @@ class WorkoutSessionPage extends StatefulWidget {
     this.planVersion = 1,
     this.historyStore,
     this.storageUserId,
+    this.deloadActive = false,
+    this.rollingAdherence,
   });
 
   final String planName;
@@ -28,6 +30,8 @@ class WorkoutSessionPage extends StatefulWidget {
   final int planVersion;
   final WorkoutDay day;
   final WorkoutHistoryStore? historyStore;
+  final bool deloadActive;
+  final double? rollingAdherence;
 
   @override
   State<WorkoutSessionPage> createState() => _WorkoutSessionPageState();
@@ -47,6 +51,11 @@ class _WorkoutSessionPageState extends State<WorkoutSessionPage> {
   String? error;
   String? expandedExerciseId;
   final previous = <String, ExerciseResult>{};
+  List<WorkoutSession> sessionHistory = const [];
+
+  bool get _effectiveDeload =>
+      widget.deloadActive ||
+      const ProgressionEngine().detectSystemicFatigue(sessionHistory);
 
   int get remaining =>
       (prescribedRest - restClock.elapsed.inSeconds).clamp(0, prescribedRest);
@@ -70,6 +79,7 @@ class _WorkoutSessionPageState extends State<WorkoutSessionPage> {
       final history = await store.load();
       if (!mounted) return;
       setState(() {
+        sessionHistory = history;
         for (final session in history) {
           for (final r in session.results) {
             if (r.completed || r.discomfort) {
@@ -538,6 +548,42 @@ class _WorkoutSessionPageState extends State<WorkoutSessionPage> {
                       ],
                     ),
                   ),
+                if (_effectiveDeload)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.amberAccent.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: Colors.amberAccent.withValues(alpha: 0.4),
+                      ),
+                    ),
+                    child: const Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.battery_charging_full_rounded,
+                          size: 16,
+                          color: Colors.amberAccent,
+                        ),
+                        SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Semana de descarga activa · bajá ~10 % la carga y trabajá con RIR 3–4.',
+                            style: TextStyle(
+                              color: Colors.amberAccent,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 // LISTADO DE EJERCICIOS PENDIENTES
                 ...pendingInputs.asMap().entries.map((entry) {
                   final index = entry.key;
@@ -918,13 +964,73 @@ class _WorkoutSessionPageState extends State<WorkoutSessionPage> {
                       ),
                     );
                   }),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      const Text(
+                        'Esfuerzo:',
+                        style: TextStyle(
+                          color: AppColors.textMuted,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      for (final option in const [
+                        (label: 'Fácil', rir: 3, diff: 2),
+                        (label: 'Moderado', rir: 2, diff: 3),
+                        (label: 'Duro', rir: 1, diff: 4),
+                        (label: 'Límite', rir: 0, diff: 5),
+                      ])
+                        ChoiceChip(
+                          label: Text(option.label),
+                          selected: input.difficulty == option.diff,
+                          visualDensity: VisualDensity.compact,
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                          labelStyle: const TextStyle(fontSize: 11),
+                          onSelected: saving
+                              ? null
+                              : (_) => setState(() {
+                                  input.difficulty = option.diff;
+                                  for (final st in input.sets) {
+                                    st.rir = option.rir;
+                                  }
+                                }),
+                        ),
+                      FilterChip(
+                        label: const Text('Molestia'),
+                        selected: input.discomfort,
+                        visualDensity: VisualDensity.compact,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        labelStyle: const TextStyle(fontSize: 11),
+                        selectedColor: Colors.orange.withValues(alpha: 0.28),
+                        onSelected: saving
+                            ? null
+                            : (v) => setState(() => input.discomfort = v),
+                      ),
+                    ],
+                  ),
+                  if (input.discomfort) ...[
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Detén este ejercicio si hay dolor y usa Ver alternativa.',
+                      style: TextStyle(
+                        color: Colors.orangeAccent,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 4),
                   Wrap(
                     spacing: 8,
                     runSpacing: 4,
                     children: [
                       TextButton.icon(
                         onPressed: !saving && input.sets.length < 8
-                            ? () => setState(() => input.sets.add(_SetInput()))
+                            ? () => setState(input.addSet)
                             : null,
                         icon: const Icon(Icons.add, size: 16),
                         label: const Text(
@@ -999,45 +1105,46 @@ class _WorkoutSessionPageState extends State<WorkoutSessionPage> {
     bool isCompleted,
   ) {
     final ex = input.exercise;
-    final prevResult = previous[ex.stableId];
-    final suggestion = const WorkoutProgression().suggest(ex, prevResult);
-    final completedPrevSets =
-        prevResult?.sets.where((s) => s.completed && !s.warmup).toList() ?? [];
-    final hasPrevWeight =
-        completedPrevSets.isNotEmpty && completedPrevSets.last.weightKg > 0;
-
+    final rec = const ProgressionEngine().evaluateExercise(
+      ex,
+      sessionHistory,
+      rollingAdherence: widget.rollingAdherence,
+      deloadActive: _effectiveDeload,
+    );
+    final isAlert =
+        rec.action == ExerciseProgressionAction.stopAndConsult ||
+        rec.action == ExerciseProgressionAction.reduceLoad ||
+        rec.action == ExerciseProgressionAction.deload;
+    final accent = rec.action == ExerciseProgressionAction.stopAndConsult
+        ? Colors.orangeAccent
+        : isAlert
+        ? Colors.amberAccent
+        : AppColors.brand;
     final String recommendationText;
-    if (ex.type == 'cardio') {
+    if (rec.lastWeightKg != null && rec.lastWeightKg! > 0) {
+      final formattedLast = ProgressionEngine.formatKg(rec.lastWeightKg!);
       recommendationText =
-          'Recomendación IA: Mantén un ritmo constante y controlado durante el tiempo indicado y regístralo al terminar.';
-    } else if (hasPrevWeight) {
-      final lastKg = completedPrevSets.last.weightKg;
-      final formattedLast = lastKg.truncateToDouble() == lastKg
-          ? lastKg.toInt().toString()
-          : lastKg.toStringAsFixed(1);
-      recommendationText =
-          'Coach IA (Último peso: $formattedLast kg): ${suggestion.message} Anota el peso que uses hoy para medir tu avance.';
+          '${rec.badge} (último: $formattedLast kg) · ${rec.reason}';
     } else {
-      recommendationText =
-          'Recomendación IA: Usa un peso ideal para ti que te permita hacer de ${ex.minReps} a ${ex.maxReps} reps con buena postura. Escribe el peso (kg) que vayas usando para ver tu avance.';
+      recommendationText = '${rec.badge} · ${rec.reason}';
     }
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
-        color: AppColors.brand.withValues(alpha: isCompleted ? 0.06 : 0.12),
+        color: accent.withValues(alpha: isCompleted ? 0.06 : 0.12),
         borderRadius: BorderRadius.circular(10),
         border: Border.all(
-          color: AppColors.brand.withValues(alpha: isCompleted ? 0.18 : 0.35),
+          color: accent.withValues(alpha: isCompleted ? 0.18 : 0.35),
         ),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(
-            Icons.auto_awesome_rounded,
+            isAlert ? Icons.info_outline_rounded : Icons.auto_awesome_rounded,
             size: 16,
-            color: isCompleted ? Colors.white38 : AppColors.brand,
+            color: isCompleted ? Colors.white38 : accent,
           ),
           const SizedBox(width: 8),
           Expanded(
@@ -1098,6 +1205,7 @@ class _ExerciseInput {
   WorkoutExercise exercise;
   final List<_SetInput> sets;
   final notes = TextEditingController();
+  int difficulty = 3;
   bool discomfort = false;
 
   bool get isCompleted => sets.isNotEmpty && sets.every((s) => s.completed);
@@ -1127,13 +1235,22 @@ class _ExerciseInput {
     return 0;
   }
 
+  void addSet() {
+    final added = _SetInput()
+      ..weight.text = sets.isNotEmpty ? sets.last.weight.text : '0'
+      ..reps.text =
+          sets.isNotEmpty ? sets.last.reps.text : exercise.minReps.toString()
+      ..rir = (5 - difficulty).clamp(0, 4);
+    sets.add(added);
+  }
+
   void applyCustomization({
     required int setsCount,
     required String repsText,
     required double weightKg,
   }) {
     while (sets.length < setsCount) {
-      sets.add(_SetInput());
+      sets.add(_SetInput()..rir = (5 - difficulty).clamp(0, 4));
     }
     while (sets.length > setsCount) {
       final removed = sets.removeLast();
@@ -1153,6 +1270,7 @@ class _ExerciseInput {
   ExerciseResult result() => ExerciseResult(
     exerciseId: exercise.stableId,
     exerciseName: exercise.name,
+    difficulty: difficulty,
     sets: sets.map((s) => s.result()).toList(),
     notes: notes.text,
     discomfort: discomfort,

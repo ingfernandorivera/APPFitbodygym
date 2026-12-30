@@ -18,7 +18,7 @@ export async function runContractTests(
   const temp = await mkdtemp(join(tmpdir(), 'fitbody-contract-'));
   const source = await readFile(join(base, 'contract.ts'), 'utf8');
   await writeFile(join(temp, 'contract.mjs'), stripTypeScriptTypes(source));
-  const { sanitizeResponse } = await import(
+  const { sanitizeResponse, isPainReport } = await import(
     pathToFileURL(join(temp, 'contract.mjs')).href
   );
   const catalog = JSON.parse(
@@ -362,6 +362,309 @@ export async function runContractTests(
     sanitizeResponse('Hola', catalog, null, null).reply,
     'Hola',
   );
+
+  // Punto 9: Markdown code fence stripping, totalWeeks, pain guard, modify/replace validation
+  testAssert(
+    sanitizeResponse('```json\n' + JSON.stringify(action) + '\n```', catalog, null, null).type,
+    'propose_workout',
+    'Extrae JSON envuelto en bloque Markdown',
+  );
+  const modifyWithoutCurrent = structuredClone(action);
+  modifyWithoutCurrent.type = 'modify_workout';
+  testAssert(
+    check(modifyWithoutCurrent, null, null).type,
+    'answer',
+    'Rechaza modify_workout sin rutina previa',
+  );
+  const actionWithWeeks = structuredClone(action);
+  actionWithWeeks.payload.plan.totalWeeks = 6;
+  testAssert(
+    check(actionWithWeeks).payload.plan.totalWeeks,
+    6,
+    'Preserva totalWeeks en plan nuevo',
+  );
+  testAssert(
+    isPainReport('Me duele la rodilla al bajar'),
+    true,
+    'Detecta reporte de dolor',
+  );
+  testAssert(
+    isPainReport('Entreno sin dolor y sin molestias'),
+    false,
+    'No marca falso positivo cuando niega dolor',
+  );
+  testAssert(
+    sanitizeResponse(JSON.stringify(action), catalog, null, null, 'me duele la rodilla').type,
+    'answer',
+    'Guardia de dolor degrada propuesta a answer',
+  );
+  const reqInfo = {
+    type: 'request_more_information',
+    reply: '¿Qué ejercicio quieres cambiar?',
+    payload: { extra: true },
+  };
+  const reqInfoRes = sanitizeResponse(JSON.stringify(reqInfo), catalog, null, null);
+  testAssert(reqInfoRes.type, 'request_more_information', 'Permite request_more_information');
+  testAssert(reqInfoRes.payload, undefined, 'Omite payload en request_more_information');
+
+  // Punto 9: replace_exercise quirúrgico preservando byte a byte otros días y ejercicios
+  const currentPlan = {
+    id: 'plan_active_9',
+    name: 'Torso / Pierna',
+    goal: 'Ganar masa muscular',
+    version: 2,
+    createdAt: '2026-09-18T00:00:00Z',
+    block: 1,
+    week: 2,
+    totalWeeks: 4,
+    plannedMinutes: 60,
+    changeReason: 'Base',
+    days: [
+      {
+        dayNumber: 1,
+        title: 'Torso A',
+        focus: 'Pecho',
+        exercises: [
+          {
+            id: 'bench_press_barbell',
+            catalogId: 'ex_001_bench_press_barbell',
+            name: 'Press de banca plano con barra',
+            sets: 3,
+            restSeconds: 90,
+            targetMin: 8,
+            targetMax: 10,
+            targetRir: 2,
+            type: 'strength',
+          },
+          {
+            id: 'seated_row',
+            catalogId: 'ex_018_seated_row',
+            name: 'Remo sentado en polea',
+            sets: 3,
+            restSeconds: 90,
+            targetMin: 10,
+            targetMax: 12,
+            targetRir: 2,
+            type: 'strength',
+          },
+        ],
+      },
+      {
+        dayNumber: 2,
+        title: 'Pierna A',
+        focus: 'Tren inferior',
+        exercises: [
+          {
+            id: 'leg_press',
+            catalogId: 'ex_049_leg_press',
+            name: 'Prensa inclinada de piernas',
+            sets: 3,
+            restSeconds: 120,
+            targetMin: 10,
+            targetMax: 12,
+            targetRir: 2,
+            type: 'strength',
+          },
+        ],
+      },
+    ],
+  };
+  const validReplace = {
+    type: 'replace_exercise',
+    reply: 'Sustituí solo el press con barra por press con mancuernas.',
+    payload: {
+      expectedVersion: 2,
+      expectedPlanId: 'plan_active_9',
+      dayNumber: 1,
+      exerciseId: 'bench_press_barbell',
+      plan: {
+        ...structuredClone(currentPlan),
+        version: 3,
+        changeReason: 'Cambio puntual de press',
+        days: [
+          {
+            ...structuredClone(currentPlan.days[0]),
+            exercises: [
+              {
+                id: 'dumbbell_press',
+                sets: 3,
+                restSeconds: 90,
+                targetMin: 8,
+                targetMax: 10,
+                targetRir: 2,
+              },
+              structuredClone(currentPlan.days[0].exercises[1]),
+            ],
+          },
+          structuredClone(currentPlan.days[1]),
+        ],
+      },
+    },
+  };
+  const replaceRes = check(validReplace, { daysPerWeek: 4, minutesPerSession: 60 }, currentPlan);
+  testAssert(replaceRes.type, 'replace_exercise', 'Acepta replace_exercise válido');
+  testAssert(
+    replaceRes.payload.exerciseId,
+    'ex_001_bench_press_barbell',
+    'Normaliza exerciseId al stableId del plan actual',
+  );
+  testAssert(
+    replaceRes.payload.plan.days[0].exercises[0].id,
+    'dumbbell_press',
+    'Reemplaza solo el ejercicio objetivo',
+  );
+  testAssert(
+    JSON.stringify(replaceRes.payload.plan.days[0].exercises[1]),
+    JSON.stringify(currentPlan.days[0].exercises[1]),
+    'Conserva intacto otro ejercicio del mismo día',
+  );
+  testAssert(
+    JSON.stringify(replaceRes.payload.plan.days[1]),
+    JSON.stringify(currentPlan.days[1]),
+    'Conserva intacto el resto de días',
+  );
+  testAssert(replaceRes.payload.plan.totalWeeks, 4, 'Preserva totalWeeks del plan activo');
+
+  const missingReplace = structuredClone(validReplace);
+  missingReplace.payload.exerciseId = 'no_existe';
+  testAssert(
+    check(missingReplace, { daysPerWeek: 4, minutesPerSession: 60 }, currentPlan).type,
+    'answer',
+    'Rechaza replace_exercise con exerciseId inexistente',
+  );
+  const dupReplace = structuredClone(validReplace);
+  dupReplace.payload.plan.days[0].exercises[0].id = 'seated_row';
+  testAssert(
+    check(dupReplace, { daysPerWeek: 4, minutesPerSession: 60 }, currentPlan).type,
+    'answer',
+    'Rechaza replace_exercise que duplica ejercicio en el mismo día',
+  );
+
+  // Punto 9: pruebas HTTP simuladas del handler de index.ts (sin red real)
+  const runHandlerTest = async ({ method = 'POST', headers = {}, env = {}, profileRow = null, openAiReply = null, body = null }) => {
+    const prevDeno = globalThis.Deno;
+    const prevFetch = globalThis.fetch;
+    let capturedOpenAiBody = null;
+    globalThis.Deno = {
+      serve: () => {},
+      env: { get: (k) => env[k] },
+    };
+    globalThis.fetch = async (url, opts) => {
+      const u = String(url);
+      if (u.endsWith('/auth/v1/user')) {
+        return new Response(JSON.stringify({ id: 'user_123' }), { status: 200 });
+      }
+      if (u.includes('/rest/v1/member_profiles')) {
+        return new Response(JSON.stringify(profileRow ? [profileRow] : []), { status: 200 });
+      }
+      if (u.includes('api.openai.com')) {
+        capturedOpenAiBody = JSON.parse(String(opts?.body || '{}'));
+        return new Response(
+          JSON.stringify({ choices: [{ message: { content: typeof openAiReply === 'string' ? openAiReply : JSON.stringify(openAiReply) } }] }),
+          { status: 200 },
+        );
+      }
+      return new Response('{}', { status: 404 });
+    };
+    try {
+      const req = new Request('https://example.supabase.co/functions/v1/ai-chat', {
+        method,
+        headers: { 'Content-Type': 'application/json', ...headers },
+        body: method === 'POST' ? JSON.stringify(body ?? {}) : undefined,
+      });
+      const res = await handler(req);
+      const data = method === 'OPTIONS' ? await res.text() : await res.json();
+      return { status: res.status, data, capturedOpenAiBody };
+    } finally {
+      globalThis.Deno = prevDeno;
+      globalThis.fetch = prevFetch;
+    }
+  };
+
+  const baseEnv = {
+    OPENAI_API_KEY: 'test-key',
+    SUPABASE_URL: 'https://test.supabase.co',
+    SUPABASE_ANON_KEY: 'test-anon',
+  };
+  const authHeaders = { Authorization: 'Bearer valid-token' };
+
+  testAssert((await runHandlerTest({ method: 'OPTIONS' })).status, 200, 'OPTIONS responde 200');
+  testAssert((await runHandlerTest({ method: 'GET' })).status, 405, 'GET responde 405');
+  testAssert((await runHandlerTest({ env: baseEnv, body: { message: 'Hola' } })).status, 401, 'Sin Authorization responde 401');
+
+  const revokedRes = await runHandlerTest({
+    env: baseEnv,
+    headers: authHeaders,
+    profileRow: { app_access_status: 'revoked', membership_active: true, membership_end: '2099-12-31' },
+    body: { message: 'Hola' },
+  });
+  testAssert(revokedRes.status, 403, 'Acceso revocado responde 403');
+
+  const expiredRes = await runHandlerTest({
+    env: baseEnv,
+    headers: authHeaders,
+    profileRow: { membership_active: true, membership_end: '2020-01-01' },
+    body: { message: 'Hola' },
+  });
+  testAssert(expiredRes.status, 403, 'Membresía vencida responde 403');
+
+  const authProposalRes = await runHandlerTest({
+    env: baseEnv,
+    headers: authHeaders,
+    profileRow: { authorized_access: true, authorized_access_expires_at: '2099-12-31' },
+    openAiReply: action,
+    body: {
+      message: 'Crea mi rutina',
+      trainingProfile: { daysPerWeek: 2, minutesPerSession: 30, goal: 'Fuerza' },
+      catalog,
+    },
+  });
+  testAssert(authProposalRes.status, 200, 'Acceso autorizado vigente responde 200');
+  testAssert(authProposalRes.data.type, 'propose_workout', 'Devuelve propose_workout validado');
+
+  const progressRes = await runHandlerTest({
+    env: baseEnv,
+    headers: authHeaders,
+    profileRow: { membership_active: true, membership_end: '2099-12-31' },
+    openAiReply: validReplace,
+    body: {
+      message: 'Cambiame el press con barra por mancuernas',
+      trainingProfile: { daysPerWeek: 4, minutesPerSession: 60, goal: 'Ganar masa muscular', dailyActivity: 'Oficina', sleepHours: 7 },
+      activeWorkout: currentPlan,
+      progressSummary: {
+        block: 1,
+        currentWeek: 2,
+        totalWeeks: 4,
+        completedWeeks: 1,
+        phase: 'accumulation',
+        decision: 'keepRoutine',
+        weeklyAdherence: 0.75,
+        rollingAdherence: 0.8,
+        headline: 'Bloque 1 · Semana 2 (Progresión)',
+        summary: 'Mantené esta rutina.',
+      },
+      catalog,
+    },
+  });
+  testAssert(progressRes.status, 200, 'Membresía activa responde 200');
+  testAssert(progressRes.data.type, 'replace_exercise', 'Handler devuelve replace_exercise quirúrgico');
+  const sentPrompt = progressRes.capturedOpenAiBody?.messages?.[0]?.content || '';
+  testAssert(sentPrompt.includes('Oficina'), true, 'Prompt incluye dailyActivity');
+  testAssert(sentPrompt.includes('Bloque 1 · Semana 2'), true, 'Prompt incluye progressSummary');
+
+  const painHandlerRes = await runHandlerTest({
+    env: baseEnv,
+    headers: authHeaders,
+    profileRow: { membership_active: true, membership_end: '2099-12-31' },
+    openAiReply: action,
+    body: {
+      message: 'Me duele mucho la rodilla',
+      trainingProfile: { daysPerWeek: 2, minutesPerSession: 30, goal: 'Fuerza' },
+      catalog,
+    },
+  });
+  testAssert(painHandlerRes.status, 200, 'Reporte de dolor responde 200');
+  testAssert(painHandlerRes.data.type, 'answer', 'Handler degrada propuesta a answer ante dolor');
 
   return `${count} comprobaciones de contrato y sintaxis TypeScript correctas`;
 }

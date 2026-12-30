@@ -24,6 +24,7 @@ class MockAiChatService extends AiChatService {
     required List<Map<String, String>> history,
     Map<String, dynamic>? trainingProfile,
     Map<String, dynamic>? activeWorkout,
+    Map<String, dynamic>? progressSummary,
   }) async {
     if (replyBuilder != null) {
       return replyBuilder!(message);

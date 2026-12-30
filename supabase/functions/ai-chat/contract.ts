@@ -82,7 +82,12 @@ const IGNORED_LIMITATIONS = new Set([
   "sin lesiones",
 ]);
 
-const isExerciseAllowed = (canonical: ObjectValue, profile: ObjectValue): boolean => {
+export function isPainReport(value: unknown): boolean {
+  const cleaned = normalize(value).replace(/\b(sin|no tengo) (dolor|molestias|lesiones)\b/g, "");
+  return /\b(duele\w*|duelen|me duele|me dolio|esguince|desgarro|no puedo levantar|no puedo mover|no puedo cargar|me operaron|dolor\w*|molest\w*|lesion\w*|lastim\w*|pinchazo\w*|operad\w*|cirugia|fractura\w*|tendinitis|hernia\w*|inflam\w*|no puedo hacer|tengo prohibido)\b/.test(cleaned);
+}
+
+export function isExerciseAllowed(canonical: ObjectValue, profile: ObjectValue): boolean {
   if (isExcluded(canonical)) return false;
   const limitations = normalize(profile.limitations);
   const pattern = String(canonical.movementPattern ?? "");
@@ -141,25 +146,30 @@ const isExerciseAllowed = (canonical: ObjectValue, profile: ObjectValue): boolea
     if (home && !(equipment.includes("mancuerna") && canonical.equipment === "dumbbell")) return false;
   }
   return true;
+}
+
+export function filterAllowedCatalog(catalog: unknown, profile: unknown): ObjectValue[] {
+  if (!Array.isArray(catalog)) return [];
+  const result: ObjectValue[] = [];
+  const seen = new Set<string>();
+  for (const entry of catalog.slice(0, 500)) {
+    if (!object(entry) || typeof entry.id !== "string" || isExcluded(entry)) continue;
+    const stableId = String(entry.catalogId ?? entry.id);
+    if (seen.has(stableId)) continue;
+    if (object(profile) && !isExerciseAllowed(entry, profile)) continue;
+    seen.add(stableId);
+    result.push(entry);
+  }
+  return result;
+}
+
+const stripMarkdownJsonFence = (raw: string): string => {
+  const trimmed = raw.trim();
+  const match = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  return match ? match[1].trim() : trimmed;
 };
 
-export function sanitizeResponse(raw: string, catalog: unknown, current: unknown, profile: unknown): ObjectValue {
-  const fallback = { type: "answer", reply: "No pude validar una propuesta segura. Intenta de nuevo o crea una rutina local desde tu evaluación." };
-  let value: unknown;
-  try { value = JSON.parse(raw); } catch { return raw.trim().startsWith("{") || raw.trim().startsWith("[") ? fallback : { type: "answer", reply: text(raw, 6000) || fallback.reply }; }
-  if (!object(value) || !text(value.reply, 6000)) return fallback;
-  const reply = text(value.reply, 6000);
-  if (value.type === "answer" || value.type === "request_more_information") return { type: value.type, reply };
-  if (!["propose_workout", "modify_workout", "replace_exercise"].includes(String(value.type)) || !object(value.payload)) return fallback;
-  const payload = value.payload;
-  const expected = object(current) && integer(current.version, 1, 1000000) ? current.version : 0;
-  if (payload.expectedVersion !== expected || expected > 0 && (!object(current) || payload.expectedPlanId !== current.id)) return fallback;
-  if (!object(payload.plan)) return fallback;
-  const p = payload.plan;
-  if (!text(p.name) || !text(p.goal) || !text(p.id) || p.version !== expected + 1 || !integer(p.plannedMinutes, 15, 240) || !integer(p.block, 1, 1000) || !integer(p.week, 1, 1000) || !text(p.changeReason) || !Number.isFinite(Date.parse(String(p.createdAt))) || !Array.isArray(p.days) || p.days.length < 1 || p.days.length > 7) return fallback;
-  if (expected > 0 && object(current) && p.id !== current.id) return fallback;
-  if (object(profile) && (typeof profile.daysPerWeek !== "number" || p.days.length > profile.daysPerWeek || typeof profile.minutesPerSession !== "number" || p.plannedMinutes > profile.minutesPerSession)) return fallback;
-
+const buildCatalogMap = (catalog: unknown): Map<string, ObjectValue> => {
   const known = new Map<string, ObjectValue>();
   if (Array.isArray(catalog)) {
     for (const e of catalog.slice(0, 500)) {
@@ -169,6 +179,191 @@ export function sanitizeResponse(raw: string, catalog: unknown, current: unknown
         known.set(e.id, e);
       }
     }
+  }
+  return known;
+};
+
+const exerciseSeconds = (canonical: ObjectValue, e: ObjectValue): number =>
+  45 + (canonical.type === "cardio"
+    ? (e.targetMin as number) * 60
+    : (e.sets as number) * ((e.targetMax as number) * 4 + 10) + ((e.sets as number) - 1) * (e.restSeconds as number));
+
+const normalizeExercise = (canonical: ObjectValue, e: ObjectValue): ObjectValue => {
+  const canonicalStableId = String(canonical.catalogId ?? canonical.id);
+  const repsLabel = canonical.type === "cardio"
+    ? (e.targetMin === e.targetMax ? `${e.targetMin} min` : `${e.targetMin}-${e.targetMax} min`)
+    : `${e.targetMin}-${e.targetMax}`;
+  return {
+    ...canonical,
+    id: canonical.id,
+    catalogId: canonicalStableId,
+    sets: e.sets,
+    restSeconds: e.restSeconds,
+    targetMin: e.targetMin,
+    targetMax: e.targetMax,
+    targetRir: e.targetRir,
+    repetitions: repsLabel,
+  };
+};
+
+export function sanitizeResponse(
+  raw: string,
+  catalog: unknown,
+  current: unknown,
+  profile: unknown,
+  userMessage?: unknown,
+): ObjectValue {
+  const fallback = { type: "answer", reply: "No pude validar una propuesta segura. Intenta de nuevo o crea una rutina local desde tu evaluación." };
+  const cleanedRaw = stripMarkdownJsonFence(raw);
+  let value: unknown;
+  try {
+    value = JSON.parse(cleanedRaw);
+  } catch {
+    return cleanedRaw.startsWith("{") || cleanedRaw.startsWith("[")
+      ? fallback
+      : { type: "answer", reply: text(cleanedRaw, 6000) || fallback.reply };
+  }
+  if (!object(value) || !text(value.reply, 6000)) return fallback;
+  const reply = text(value.reply, 6000);
+  if (value.type === "answer" || value.type === "request_more_information") return { type: value.type, reply };
+  if (!["propose_workout", "modify_workout", "replace_exercise"].includes(String(value.type)) || !object(value.payload)) return fallback;
+
+  // Guardia de dolor en servidor: nunca devolver propuesta ante reporte de dolor.
+  if (isPainReport(userMessage)) {
+    return {
+      type: "answer",
+      reply: reply || "Pausá el movimiento que provoca dolor, consultá a un profesional de salud y actualizá tus limitaciones antes de modificar la rutina.",
+    };
+  }
+
+  const payload = value.payload;
+  const expected = object(current) && integer(current.version, 1, 1000000) ? current.version : 0;
+  if (expected === 0 && value.type !== "propose_workout") return fallback;
+  if (payload.expectedVersion !== expected || expected > 0 && (!object(current) || payload.expectedPlanId !== current.id)) return fallback;
+  if (!object(payload.plan)) return fallback;
+  const p = payload.plan;
+  if (!text(p.name) || !text(p.goal) || !text(p.id) || p.version !== expected + 1 || !integer(p.plannedMinutes, 15, 240) || !integer(p.block, 1, 1000) || !integer(p.week, 1, 1000) || !text(p.changeReason) || !Number.isFinite(Date.parse(String(p.createdAt))) || !Array.isArray(p.days) || p.days.length < 1 || p.days.length > 7) return fallback;
+  if (expected > 0 && object(current) && p.id !== current.id) return fallback;
+  if (object(profile) && (typeof profile.daysPerWeek !== "number" || p.days.length > profile.daysPerWeek || typeof profile.minutesPerSession !== "number" || p.plannedMinutes > profile.minutesPerSession)) return fallback;
+
+  const known = buildCatalogMap(catalog);
+  const totalWeeks = integer(p.totalWeeks, 1, 12)
+    ? p.totalWeeks
+    : (object(current) && integer(current.totalWeeks, 1, 12) ? current.totalWeeks : 4);
+  const recoveryNotes = text(p.recoveryNotes, 500);
+
+  // Preservación quirúrgica para replace_exercise
+  if (value.type === "replace_exercise") {
+    if (!integer(payload.dayNumber, 1, 7) || !text(payload.exerciseId) || !object(current) || !Array.isArray(current.days)) {
+      return fallback;
+    }
+    const targetDayNumber = payload.dayNumber;
+    const rawTargetId = text(payload.exerciseId);
+    const currentDay = current.days.find((d) => object(d) && d.dayNumber === targetDayNumber);
+    const proposedDay = p.days.find((d) => object(d) && d.dayNumber === targetDayNumber);
+    if (!object(currentDay) || !Array.isArray(currentDay.exercises) || !object(proposedDay) || !Array.isArray(proposedDay.exercises)) {
+      return fallback;
+    }
+    if (currentDay.exercises.length !== proposedDay.exercises.length) return fallback;
+
+    const targetIndex = currentDay.exercises.findIndex(
+      (e) => object(e) && (String(e.catalogId ?? e.id ?? "") === rawTargetId || String(e.id ?? "") === rawTargetId),
+    );
+    if (targetIndex < 0) return fallback;
+
+    const currentTarget = currentDay.exercises[targetIndex] as ObjectValue;
+    const normalizedTargetId = String(currentTarget.catalogId ?? currentTarget.id);
+    const proposedReplacement = proposedDay.exercises[targetIndex];
+    if (!object(proposedReplacement)) return fallback;
+
+    const lookupId = String(proposedReplacement.catalogId ?? proposedReplacement.id ?? "");
+    if (EXCLUDED_IDS.has(lookupId) || EXCLUDED_IDS.has(String(proposedReplacement.id ?? ""))) return fallback;
+    const canonical = known.get(lookupId) ?? known.get(String(proposedReplacement.id ?? ""));
+    if (!canonical) return fallback;
+    const canonicalStableId = String(canonical.catalogId ?? canonical.id);
+    if (
+      !integer(proposedReplacement.sets, 1, 6) ||
+      !integer(proposedReplacement.restSeconds, canonical.type === "cardio" ? 0 : 15, 300) ||
+      !integer(proposedReplacement.targetMin, 1, 50) ||
+      !integer(proposedReplacement.targetMax, proposedReplacement.targetMin, 50) ||
+      !integer(proposedReplacement.targetRir, 0, 4)
+    ) {
+      return fallback;
+    }
+    if (object(profile) && !isExerciseAllowed(canonical, profile)) return fallback;
+
+    // Verificar no duplicación contra los demás ejercicios del día original
+    const otherIds = new Set<string>();
+    for (let i = 0; i < currentDay.exercises.length; i++) {
+      if (i === targetIndex) continue;
+      const other = currentDay.exercises[i];
+      if (!object(other)) return fallback;
+      otherIds.add(String(other.catalogId ?? other.id));
+    }
+    if (otherIds.has(canonicalStableId)) return fallback;
+
+    const cleanReplacement = normalizeExercise(canonical, proposedReplacement);
+    const updatedExercises = currentDay.exercises.map((item, idx) =>
+      idx === targetIndex ? cleanReplacement : structuredClone(item as ObjectValue),
+    );
+
+    const warmupMinutes = integer(currentDay.warmupMinutes, 1, 30) ? currentDay.warmupMinutes : undefined;
+    let seconds = warmupMinutes ? warmupMinutes * 60 : 300;
+    let totalSets = 0;
+    for (const item of updatedExercises) {
+      const exSets = integer(item.sets, 1, 6) ? item.sets : 0;
+      const exMax = integer(item.targetMax, 1, 50) ? item.targetMax : 10;
+      const exMin = integer(item.targetMin, 1, 50) ? item.targetMin : exMax;
+      const exRest = integer(item.restSeconds, 0, 300) ? item.restSeconds : 60;
+      totalSets += exSets;
+      seconds += 45 + (item.type === "cardio" ? exMin * 60 : exSets * (exMax * 4 + 10) + (exSets - 1) * exRest);
+    }
+    const estimatedMinutes = Math.ceil(seconds / 60);
+    if (estimatedMinutes > p.plannedMinutes || object(profile) && normalize(profile.experience).includes("princip") && totalSets > 12) {
+      return fallback;
+    }
+
+    const days: ObjectValue[] = current.days.map((d) => {
+      const dayObj = d as ObjectValue;
+      if (dayObj.dayNumber !== targetDayNumber) {
+        return structuredClone(dayObj);
+      }
+      return {
+        ...structuredClone(dayObj),
+        exercises: updatedExercises,
+        estimatedMinutes,
+      };
+    });
+
+    const cleanPlan: ObjectValue = {
+      id: text(p.id),
+      name: text(p.name),
+      goal: text(p.goal),
+      version: p.version,
+      createdAt: p.createdAt,
+      startDate: typeof p.startDate === "string" && Number.isFinite(Date.parse(p.startDate)) ? p.startDate : p.createdAt,
+      block: p.block,
+      week: p.week,
+      totalWeeks,
+      plannedMinutes: p.plannedMinutes,
+      source: "ai",
+      changeReason: text(p.changeReason),
+      isDemo: false,
+      days,
+    };
+    if (recoveryNotes) cleanPlan.recoveryNotes = recoveryNotes;
+
+    return {
+      type: "replace_exercise",
+      reply,
+      payload: {
+        expectedVersion: expected,
+        expectedPlanId: expected > 0 && object(current) ? current.id : null,
+        dayNumber: targetDayNumber,
+        exerciseId: normalizedTargetId,
+        plan: cleanPlan,
+      },
+    };
   }
 
   const dayIds = new Set<number>();
@@ -196,21 +391,8 @@ export function sanitizeResponse(raw: string, catalog: unknown, current: unknown
 
       ids.add(canonicalStableId);
       totalSets += e.sets;
-      seconds += 45 + (canonical.type === "cardio" ? e.targetMin * 60 : e.sets * (e.targetMax * 4 + 10) + (e.sets - 1) * e.restSeconds);
-      const repsLabel = canonical.type === "cardio"
-        ? (e.targetMin === e.targetMax ? `${e.targetMin} min` : `${e.targetMin}-${e.targetMax} min`)
-        : `${e.targetMin}-${e.targetMax}`;
-      exercises.push({
-        ...canonical,
-        id: canonical.id,
-        catalogId: canonicalStableId,
-        sets: e.sets,
-        restSeconds: e.restSeconds,
-        targetMin: e.targetMin,
-        targetMax: e.targetMax,
-        targetRir: e.targetRir,
-        repetitions: repsLabel,
-      });
+      seconds += exerciseSeconds(canonical, e);
+      exercises.push(normalizeExercise(canonical, e));
     }
 
     const estimatedMinutes = Math.ceil(seconds / 60);
@@ -229,8 +411,6 @@ export function sanitizeResponse(raw: string, catalog: unknown, current: unknown
     days.push(cleanDay);
   }
 
-  if (value.type === "replace_exercise" && (!integer(payload.dayNumber, 1, 7) || !text(payload.exerciseId))) return fallback;
-  const recoveryNotes = text(p.recoveryNotes, 500);
   const cleanPlan: ObjectValue = {
     id: text(p.id),
     name: text(p.name),
@@ -240,6 +420,7 @@ export function sanitizeResponse(raw: string, catalog: unknown, current: unknown
     startDate: typeof p.startDate === "string" && Number.isFinite(Date.parse(p.startDate)) ? p.startDate : p.createdAt,
     block: p.block,
     week: p.week,
+    totalWeeks,
     plannedMinutes: p.plannedMinutes,
     source: "ai",
     changeReason: text(p.changeReason),
@@ -254,7 +435,6 @@ export function sanitizeResponse(raw: string, catalog: unknown, current: unknown
     payload: {
       expectedVersion: expected,
       expectedPlanId: expected > 0 && object(current) ? current.id : null,
-      ...(value.type === "replace_exercise" ? { dayNumber: payload.dayNumber, exerciseId: text(payload.exerciseId) } : {}),
       plan: cleanPlan,
     },
   };

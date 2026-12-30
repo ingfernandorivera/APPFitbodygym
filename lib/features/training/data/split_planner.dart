@@ -738,6 +738,29 @@ class SplitPlanner {
       final previousIds = days.isEmpty
           ? const <String>{}
           : days.last.exercises.map((e) => e.stableId).toSet();
+      final previousDayOverlapSets = <MuscleGroupKey, int>{};
+      final previousDayHeavyMuscles = <MuscleGroupKey>{};
+      if (days.isNotEmpty) {
+        for (final prev in days.last.exercises) {
+          if (prev.type == 'cardio') continue;
+          final prevSlot = classifySlot(prev);
+          final prevTier = fatigueTier(prev);
+          for (final m in primaryMuscleKeys(prev)) {
+            if (m == MuscleGroupKey.core || m == MuscleGroupKey.pantorrillas) {
+              continue;
+            }
+            if (m == MuscleGroupKey.hombros &&
+                prevSlot == MovementSlot.rearDeltUpperBack) {
+              continue;
+            }
+            previousDayOverlapSets[m] =
+                (previousDayOverlapSets[m] ?? 0) + prev.sets;
+            if (prevTier == FatigueTier.high) {
+              previousDayHeavyMuscles.add(m);
+            }
+          }
+        }
+      }
 
       if (bp.isRecoveryDay) {
         final recoveryDay = _buildRecoveryDay(
@@ -896,6 +919,22 @@ class SplitPlanner {
 
         // Rotación semanal para variedad y recuperación articular.
         if (previousIds.contains(e.stableId)) value -= 50;
+        if (blueprints.length >= 4 && e.type != 'cardio') {
+          final candTier = fatigueTier(e);
+          final overlapsHeavyPrev = prims.any((m) {
+            if (m == MuscleGroupKey.core || m == MuscleGroupKey.pantorrillas) {
+              return false;
+            }
+            if (m == MuscleGroupKey.hombros &&
+                slotType == MovementSlot.rearDeltUpperBack) {
+              return false;
+            }
+            return (previousDayOverlapSets[m] ?? 0) >= 3 ||
+                (previousDayHeavyMuscles.contains(m) &&
+                    candTier == FatigueTier.high);
+          });
+          if (overlapsHeavyPrev) value -= 120;
+        }
         final usedWeeks = weeklyExerciseCount[e.stableId] ?? 0;
         if (usedWeeks > 0) value -= 24 * usedWeeks;
         final famWeeks = weeklyFamilyCount[redundancyFamily(e)] ?? 0;

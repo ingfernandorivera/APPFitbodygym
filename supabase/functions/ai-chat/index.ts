@@ -1,3 +1,6 @@
+import trainingCatalog from './catalog.json' with { type: 'json' };
+import { filterAllowedCatalog, isPainReport, sanitizeResponse } from './contract.ts';
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
@@ -51,12 +54,10 @@ function validHistory(value: unknown): ChatMessage[] {
 }
 
 function extractReply(payload: Record<string, unknown>): string | null {
-  // 1. output_text directo (OpenAI Responses API)
   if (typeof payload.output_text === "string" && payload.output_text.trim()) {
     return payload.output_text.trim();
   }
 
-  // 2. choices[0].message.content (OpenAI Chat Completions API estándar)
   if (Array.isArray(payload.choices) && payload.choices.length > 0) {
     const choice = payload.choices[0] as Record<string, unknown>;
     const msg = choice?.message as Record<string, unknown> | undefined;
@@ -65,7 +66,6 @@ function extractReply(payload: Record<string, unknown>): string | null {
     }
   }
 
-  // 3. output array (OpenAI Responses API estructurado)
   if (Array.isArray(payload.output)) {
     const parts: string[] = [];
     for (const item of payload.output) {
@@ -86,7 +86,6 @@ function extractReply(payload: Record<string, unknown>): string | null {
     }
   }
 
-  // 4. Campo reply o text directo
   if (typeof payload.reply === "string" && payload.reply.trim()) {
     return payload.reply.trim();
   }
@@ -140,35 +139,241 @@ function hasActiveMembership(profile: MemberProfile): boolean {
   return membershipEnd >= today;
 }
 
+function formatProfileFacts(tp: Record<string, unknown> | null): string {
+  if (!tp) {
+    return "Sin perfil de evaluación guardado. Si falta información crítica para diseñar una rutina, usa request_more_information.";
+  }
+
+  const priorities = Array.isArray(tp.priorityMuscles) && tp.priorityMuscles.length > 0
+    ? tp.priorityMuscles.join(", ")
+    : (typeof tp.priorityMuscles === "string" && tp.priorityMuscles.trim()
+      ? tp.priorityMuscles.trim()
+      : "Equilibrado");
+
+  const lines = [
+    `- Nombre: ${tp.fullName || tp.name || "Miembro FitBody"}`,
+    `- Edad: ${tp.age || "No indicada"} años`,
+    `- Peso: ${tp.weightKg || tp.weight || "No indicado"} kg`,
+    `- Estatura: ${tp.heightCm || tp.height || "No indicada"} cm`,
+    `- Género: ${tp.gender || "No indicado"}`,
+    `- Objetivo principal: ${tp.goal || "Salud y acondicionamiento"}`,
+    `- Nivel de experiencia: ${tp.experience || "Intermedio"}`,
+    `- Días disponibles por semana: ${tp.daysPerWeek || 3} días`,
+    `- Tiempo disponible por sesión: ${tp.minutesPerSession || 60} minutos`,
+    `- Ubicación y equipo: ${tp.trainingLocation || "Gimnasio"} (${tp.equipment || "Gimnasio completo"})`,
+    `- Actividad cotidiana: ${tp.dailyActivity || "No indicada"}`,
+    `- Horas de sueño promedio: ${tp.sleepHours || "No indicadas"}`,
+    `- Preferencias personales: ${tp.preferences || "Sin preferencias específicas"}`,
+    `- Limitaciones o lesiones: ${tp.limitations || "Ninguna registrada"}`,
+    `- Músculos prioritarios: ${priorities}`,
+  ];
+
+  return lines.join("\n");
+}
+
 function formatWorkoutSummary(workout: unknown): string {
   if (!workout || typeof workout !== "object") {
-    return "El usuario no tiene una rutina activa guardada actualmente.";
+    return "El usuario NO tiene una rutina activa guardada (expectedVersion = 0, expectedPlanId = null). Solo puedes usar propose_workout si solicita crear una rutina.";
   }
 
   const w = workout as Record<string, unknown>;
+  const id = typeof w.id === "string" ? w.id : "sin_id";
+  const version = typeof w.version === "number" ? w.version : 1;
+  const block = typeof w.block === "number" ? w.block : 1;
+  const week = typeof w.week === "number" ? w.week : 1;
+  const totalWeeks = typeof w.totalWeeks === "number" ? w.totalWeeks : 4;
+  const plannedMinutes = typeof w.plannedMinutes === "number" ? w.plannedMinutes : 60;
   const name = w.name || "Rutina activa";
   const goal = w.goal || "General";
   const days = Array.isArray(w.days) ? w.days : [];
 
-  let summary = `Nombre: ${name} | Objetivo: ${goal} | Total días: ${days.length}\n`;
+  let summary = `id: ${id} | version: ${version} | name: ${name} | goal: ${goal}\n`;
+  summary += `block: ${block} | week: ${week}/${totalWeeks} | plannedMinutes: ${plannedMinutes} | totalDays: ${days.length}\n`;
 
   for (const day of days) {
     if (!day || typeof day !== "object") continue;
     const d = day as Record<string, unknown>;
     const dayNum = d.dayNumber ?? "";
     const title = d.title || `Día ${dayNum}`;
-    const focus = d.focus ? `(${d.focus})` : "";
+    const focus = d.focus ? ` (${d.focus})` : "";
     const exercises = Array.isArray(d.exercises) ? d.exercises : [];
-    const exerciseNames = exercises
-      .map((e) => (typeof e === "object" && e ? (e as Record<string, unknown>).name || (e as Record<string, unknown>).id : null))
-      .filter(Boolean)
-      .slice(0, 6)
-      .join(", ");
-
-    summary += `- Día ${dayNum}: ${title} ${focus} -> Ejercicios: ${exerciseNames || "Sin ejercicios"}\n`;
+    summary += `\nDía ${dayNum}: ${title}${focus}\n`;
+    for (const e of exercises) {
+      if (!e || typeof e !== "object") continue;
+      const ex = e as Record<string, unknown>;
+      const exId = ex.catalogId || ex.id || "sin_id";
+      const exName = ex.name || exId;
+      const sets = ex.sets ?? 3;
+      const minR = ex.targetMin ?? 10;
+      const maxR = ex.targetMax ?? minR;
+      const rest = ex.restSeconds ?? 60;
+      const rir = ex.targetRir ?? 2;
+      summary += `  - [${exId}] ${exName} (${sets}×${minR}-${maxR}, descanso ${rest}s, RIR ${rir})\n`;
+    }
   }
 
   return summary.trim();
+}
+
+function formatProgressSummary(progress: unknown): string {
+  if (!progress || typeof progress !== "object") {
+    return "Sin resumen de progreso disponible todavía.";
+  }
+
+  const p = progress as Record<string, unknown>;
+  if (p.hasActivePlan === false) {
+    return `Sin plan activo. Sesiones totales: ${p.totalSessions ?? 0} | Últimos 7 días: ${p.sessionsLast7Days ?? 0}. ${p.summary || ""}`.trim();
+  }
+
+  const lines = [
+    `- Bloque/semana: Bloque ${p.block ?? 1} · Semana ${p.currentWeek ?? 1}/${p.totalWeeks ?? 4} (completadas: ${p.completedWeeks ?? 0})`,
+    `- Fase: ${p.phase || "adaptation"} | Decisión sugerida: ${p.decision || "keepRoutine"}`,
+    `- Cumplimiento: semanal ${Math.round(Number(p.weeklyAdherence ?? 0) * 100)}% (${p.sessionsLast7Days ?? 0} sesiones 7d) | 28d ${Math.round(Number(p.rollingAdherence ?? 0) * 100)}% (${p.sessionsLast28Days ?? 0} sesiones 28d)`,
+    `- Fatiga sistémica: ${p.systemicFatigue ? "SÍ" : "No"} | Descarga sugerida: ${p.needsDeload ? "SÍ" : "No"} | Revisión profesional: ${p.needsProfessionalReview ? "SÍ" : "No"}`,
+    `- Contadores: subir carga=${p.readyToIncreaseCount ?? 0}, estancados=${p.stagnatedCount ?? 0}, omitidos=${p.skippedExerciseCount ?? 0}, molestias=${p.discomfortCount ?? 0}`,
+  ];
+  if (p.headline) lines.push(`- Titular: ${p.headline}`);
+  if (p.summary) lines.push(`- Resumen: ${p.summary}`);
+
+  if (Array.isArray(p.exercises) && p.exercises.length > 0) {
+    const highlighted = p.exercises
+      .filter((e) => e && typeof e === "object")
+      .map((e) => e as Record<string, unknown>)
+      .filter((e) =>
+        e.action === "increaseLoad" ||
+        e.action === "reduceLoad" ||
+        e.action === "deload" ||
+        e.action === "substituteOrReview" ||
+        e.action === "stopAndConsult" ||
+        e.isStagnated === true ||
+        Number(e.discomfortCount ?? 0) > 0
+      )
+      .slice(0, 8);
+    if (highlighted.length > 0) {
+      lines.push("- Ejercicios destacados:");
+      for (const ex of highlighted) {
+        lines.push(`  * ${ex.exerciseName || ex.exerciseId}: ${ex.badge || ex.action} (${ex.reason || ""})`);
+      }
+    }
+  }
+
+  return lines.join("\n");
+}
+
+function formatAllowedCatalogPrompt(allowedCatalog: Record<string, unknown>[]): string {
+  const groups = new Map<string, string[]>();
+  for (const e of allowedCatalog) {
+    const group = String(e.muscleGroup || "General");
+    const id = String(e.catalogId ?? e.id);
+    const name = String(e.name || id);
+    const equipment = String(e.equipment || "general");
+    const pattern = String(e.movementPattern || "general");
+    const kind = e.type === "cardio" ? "cardio" : (e.compound ? "compuesto" : "aislado");
+    const vid = e.mediaStatus === "video" ? "video" : "sin_video";
+    const entry = `  - ${id} | ${name} | ${equipment} | ${pattern} | ${kind} | ${vid}`;
+    const list = groups.get(group);
+    if (list) list.push(entry);
+    else groups.set(group, [entry]);
+  }
+  const sections: string[] = [];
+  for (const [group, items] of groups.entries()) {
+    sections.push(`[${group.toUpperCase()}]\n${items.join("\n")}`);
+  }
+  return sections.join("\n");
+}
+
+function buildSystemPrompt(
+  tp: Record<string, unknown> | null,
+  activeWorkout: unknown,
+  progressSummary: unknown,
+  allowedCatalog: Record<string, unknown>[],
+): string {
+  const current = activeWorkout && typeof activeWorkout === "object"
+    ? (activeWorkout as Record<string, unknown>)
+    : null;
+  const expectedVersion = current && typeof current.version === "number" ? current.version : 0;
+  const expectedPlanId = expectedVersion > 0 && typeof current?.id === "string" ? JSON.stringify(current.id) : "null";
+  const nextVersion = expectedVersion + 1;
+
+  return `Eres el entrenador personal profesional de inteligencia artificial de Fit Body Gym.
+Tu especialidad abarca biomecánica, hipertrofia, fuerza, acondicionamiento físico, recuperación y planificación deportiva basada en evidencia científica actualizada (NSCA, ACSM, Schoenfeld, Pelland).
+Responde siempre en español con tono profesional, cercano, motivador y conciso, explicando brevemente el porqué de tus decisiones.
+
+[PERFIL DEL CLIENTE]
+${formatProfileFacts(tp)}
+
+[RUTINA ACTIVA ACTUAL]
+${formatWorkoutSummary(activeWorkout)}
+
+[RESUMEN DE PROGRESO REAL]
+${formatProgressSummary(progressSummary)}
+
+[CATÁLOGO OFICIAL PERMITIDO PARA ESTE CLIENTE (${allowedCatalog.length} EJERCICIOS)]
+Formato: id | Nombre | equipo | patrón | tipo | media
+${formatAllowedCatalogPrompt(allowedCatalog)}
+
+[REGLAS PROFESIONALES Y DE SEGURIDAD]
+1. CATÁLOGO OFICIAL: Usa EXCLUSIVAMENTE los IDs listados en el catálogo permitido de arriba. Prohibido inventar ejercicios, máquinas, equipos, pesos o datos no presentes en el contexto. Prioriza ejercicios marcados con "video" cuando sean apropiados.
+2. SIN PREGUNTAS REDUNDANTES: Ya conoces los datos del perfil, la rutina activa y el progreso. Pregunta únicamente (con type "request_more_information") cuando realmente falte un dato crítico.
+3. PLANIFICACIÓN SEMANAL EQUILIBRADA (1–7 días):
+   - 1 día: Cuerpo completo. 2 días: Cuerpo completo A/B. 3 días: Cuerpo completo o Empuje/Pierna/Tirón. 4 días: Torso/Pierna ×2. 5 días: Empuje/Tirón/Pierna/Torso/Pierna. 6 días: Empuje/Tirón/Pierna ×2. 7 días: Distribución con recuperación activa ligera.
+   - Si el cliente prioriza un músculo (ej. pecho y piernas), dale protagonismo (primeros ejercicios y mayor volumen) sin abandonar espalda, hombros, brazos y core (salvo petición explícita exclusiva).
+   - Para bajar grasa, NO asignes rutinas compuestas solo por cardio; mantén entrenamiento de fuerza con acondicionamiento complementario.
+   - Evita sucesiones innecesarias de ejercicios casi idénticos el mismo día.
+   - Principiantes: máximo 12 series por sesión. Respeta minutos disponibles (${tp?.minutesPerSession ?? 60} min) y días disponibles (${tp?.daysPerWeek ?? 3} días).
+4. PROGRESIÓN POR BLOQUES:
+   - Usa [RESUMEN DE PROGRESO REAL] para recomendar subir carga, mantener, bajar peso, semana de descarga o revisión profesional.
+   - Evita cambiar toda la rutina semanalmente sin justificación; respeta el bloque actual salvo estancamiento sostenido, molestia o solicitud explícita.
+5. DISTINCIÓN DE INTENCIONES:
+   - Reportes de dolor/lesión: responde SIEMPRE con type "answer" (NUNCA propongas ni modifiques rutinas). Indica detener el movimiento doloroso, no hagas diagnósticos médicos ni des garantías absolutas de seguridad, y recomienda consultar a un profesional de salud.
+   - Cambios temporales (solo hoy menos tiempo, solo esta semana menos días, máquina ocupada): responde con type "answer" sin sobreescribir la rutina fija.
+   - Cambios permanentes puntuales de un solo ejercicio: usa type "replace_exercise" conservando intactos todos los demás días y ejercicios.
+   - Modificaciones permanentes de rutina existente: usa type "modify_workout" conservando id, bloque, semana y ejercicios no solicitados.
+   - Creación de primera rutina (cuando NO existe rutina activa): usa type "propose_workout".
+   - Cuando emitas una propuesta, explica brevemente tus decisiones y dile al cliente que use los botones «Aplicar» o «Cancelar» que aparecen en pantalla.
+6. FORMATO DE RESPUESTA OBLIGATORIO (SOLO JSON VÁLIDO, SIN MARKDOWN):
+   - Para respuesta normal o dolor:
+     {"type":"answer","reply":"Texto claro en español"}
+   - Para pedir un dato crítico faltante:
+     {"type":"request_more_information","reply":"Pregunta concreta en español"}
+   - Para crear/modificar rutina ("propose_workout" o "modify_workout"):
+     {
+       "type":"propose_workout" | "modify_workout",
+       "reply":"Explicación breve en español",
+       "payload":{
+         "expectedVersion":${expectedVersion},
+         "expectedPlanId":${expectedPlanId},
+         "plan":{
+           "id":${expectedVersion > 0 ? expectedPlanId : '"plan_ai_1"'},
+           "name":"Nombre claro de la rutina",
+           "goal":"${String(tp?.goal || "Ganar masa muscular").replace(/"/g, "'")}",
+           "version":${nextVersion},
+           "createdAt":"${new Date().toISOString()}",
+           "block":${typeof current?.block === "number" ? current.block : 1},
+           "week":${typeof current?.week === "number" ? current.week : 1},
+           "totalWeeks":${typeof current?.totalWeeks === "number" ? current.totalWeeks : 4},
+           "plannedMinutes":${typeof tp?.minutesPerSession === "number" ? tp.minutesPerSession : 60},
+           "changeReason":"Motivo breve basado en evidencia",
+           "recoveryNotes":"Nota breve de recuperación",
+           "days":[
+             {
+               "dayNumber":1,
+               "title":"Título del día",
+               "focus":"Enfoque muscular",
+               "warmupMinutes":5,
+               "warmupSummary":"5 min: movilidad articular y series de aproximación.",
+               "recommendedRecoveryHours":48,
+               "exercises":[
+                 {"id":"ID_EXACTO_DEL_CATALOGO","sets":3,"restSeconds":90,"targetMin":8,"targetMax":12,"targetRir":2}
+               ]
+             }
+           ]
+         }
+       }
+     }
+   - Para sustituir un único ejercicio ("replace_exercise", solo si existe rutina activa):
+     Igual que modify_workout pero incluyendo "dayNumber": <número de día> y "exerciseId": "<id/catalogId actual a reemplazar>" dentro de payload, y manteniendo exactamente la misma cantidad de días y ejercicios (cambiando solo ese ejercicio).
+   - Reglas numéricas estrictas: sets entre 1 y 6; restSeconds entre 15 y 300 (cardio permite 0); targetMin entre 1 y 50; targetMax >= targetMin y <= 50; targetRir entre 0 y 4; dayNumber sin repetir entre 1 y 7; sin ejercicios repetidos en un mismo día.`;
 }
 
 Deno.serve(async (request) => {
@@ -295,228 +500,61 @@ Deno.serve(async (request) => {
     return json({ error: "El mensaje es demasiado largo." }, 400);
   }
 
-  // 4. Extraer perfil de entrenamiento y rutina activa enviados por la app
+  // 4. Extraer contexto completo enviado por la app
   const tp = (body.trainingProfile && typeof body.trainingProfile === "object")
     ? (body.trainingProfile as Record<string, unknown>)
     : null;
-
-  const profileFacts = tp
-    ? [
-        `- Nombre: ${tp.fullName || tp.name || "Miembro FitBody"}`,
-        `- Edad: ${tp.age || "No indicada"} años`,
-        `- Peso: ${tp.weightKg || tp.weight || "No indicado"} kg`,
-        `- Estatura: ${tp.heightCm || tp.height || "No indicada"} cm`,
-        `- Género: ${tp.gender || "No indicado"}`,
-        `- Objetivo principal: ${tp.goal || "Entrenamiento general"}`,
-        `- Días disponibles por semana: ${tp.daysPerWeek || 4} días`,
-        `- Tiempo disponible por sesión: ${tp.minutesPerSession || 60} minutos`,
-        `- Nivel de experiencia: ${tp.experience || "Intermedio"}`,
-        `- Lugar y equipo: ${tp.trainingLocation || "Gimnasio"} (${tp.equipment || "Gimnasio completo"})`,
-        `- Limitaciones o lesiones: ${tp.limitations || "Ninguna registrada"}`,
-        `- Músculos prioritarios: ${Array.isArray(tp.priorityMuscles) ? tp.priorityMuscles.join(", ") : (tp.priorityMuscles || "Equilibrado")}`,
-      ].join("\n")
-    : "Sin perfil previo guardado.";
-
-  const activeWorkoutSummary = formatWorkoutSummary(body.activeWorkout);
-
-  // 5. Historial de conversación
+  const effectiveCatalog = Array.isArray(body.catalog) && body.catalog.length > 0
+    ? body.catalog
+    : trainingCatalog;
+  const allowedCatalog = filterAllowedCatalog(effectiveCatalog, tp);
   const historyMessages = validHistory(body.history);
+  const systemPrompt = buildSystemPrompt(
+    tp,
+    body.activeWorkout,
+    body.progressSummary,
+    allowedCatalog,
+  );
 
-  // 6. Instrucciones maestras de Fit Body Gym
-  const systemPrompt = `Eres el entrenador y coach principal de inteligencia artificial de Fit Body Gym.
-Tu objetivo es guiar, asesorar y estructurar entrenamientos de la más alta calidad, con un tono motivador, profesional, técnico pero accesible, y 100% empático.
-
-CONOCES PERFECTAMENTE EL PERFIL DEL USUARIO Y SU RUTINA ACTUAL:
-[DATOS DEL PERFIL DEL USUARIO]
-${profileFacts}
-
-[RUTINA ACTIVA ACTUAL DEL USUARIO]
-${activeWorkoutSummary}
-
-CATÁLOGO OFICIAL DE LOS 90 EJERCICIOS ACTIVOS DEL GIMNASIO FIT BODY GYM:
-[PECHO]
-1. Press de banca plano con barra
-2. Press de banca plano con mancuernas
-3. Aperturas planas con mancuernas
-4. Press de banca con agarre cerrado
-5. Press inclinado con barra
-6. Press inclinado con mancuernas
-7. Aperturas inclinadas con mancuernas
-8. Press inclinado en máquina con discos
-10. Apertura de pecho en pec deck
-11. Cruce de poleas alto a bajo
-12. Cruce de poleas a media altura
-13. Cruce de poleas bajo a alto
-14. Press de pecho de pie en polea
-
-[ESPALDA Y DELTOIDES POSTERIORES]
-15. Jalón al pecho con agarre ancho
-16. Jalón al pecho con agarre neutro estrecho
-17. Jalón al pecho con agarre supino
-18. Remo sentado en polea
-19. Remo unilateral en polea
-20. Pullover en polea con brazos extendidos
-21. Face pull con cuerda
-22. Apertura inversa en pec deck
-24. Dominada asistida pronada
-25. Dominada asistida supina
-26. Dominada asistida neutra
-27. Remo invertido en Smith
-28. Remo con barra
-
-[HOMBROS Y TRAPECIO]
-29. Press militar con barra
-30. Press militar en Smith
-31. Press de hombros con mancuernas
-32. Elevación lateral con mancuernas
-33. Elevación lateral unilateral en polea
-34. Elevación frontal en polea
-35. Encogimiento de hombros con mancuernas
-36. Encogimiento de hombros en polea
-
-[BÍCEPS Y TRÍCEPS]
-37. Curl predicador bilateral en máquina
-38. Curl predicador unilateral en máquina
-39. Curl de bíceps con barra corta
-40. Curl alterno con mancuernas
-41. Curl martillo con mancuernas
-42. Curl de bíceps en polea baja
-43. Curl martillo con cuerda en polea
-44. Extensión de tríceps en máquina
-45. Jalón de tríceps con cuerda
-46. Jalón de tríceps con barra
-47. Extensión de tríceps sobre la cabeza con cuerda
-48. Fondo asistido
-
-[CUÁDRICEPS, GLÚTEOS E ISQUIOTIBIALES]
-49. Prensa inclinada de piernas
-50. Prensa con pies altos
-51. Prensa con postura amplia
-52. Sentadilla en belt squat (¡CERO CARGA AXIAL EN COLUMNA, ideal para espalda/lumbar!)
-53. Sentadilla sumo en belt squat (¡CERO CARGA AXIAL EN COLUMNA!)
-54. Sentadilla trasera con barra
-55. Sentadilla frontal con barra
-56. Sentadilla sumo con barra
-57. Sentadilla en Smith
-58. Sentadilla búlgara en Smith
-59. Zancada con mancuernas
-60. Peso muerto convencional
-61. Peso muerto rumano con barra
-62. Peso muerto rumano con mancuernas
-63. Peso muerto sumo
-64. Hip thrust en Smith
-65. Extensión de glúteo en máquina
-66. Patada de glúteo en polea
-67. Pull-through en polea
-68. Abducción de cadera en máquina
-69. Abducción de cadera en polea
-70. Aducción de cadera en polea
-71. Extensión de cuádriceps bilateral
-72. Extensión de cuádriceps unilateral
-
-[PANTORRILLAS, ABDOMEN Y ZONA LUMBAR]
-73. Elevación de talones en prensa
-74. Elevación de talones de pie en Smith
-75. Crunch abdominal en máquina
-76. Crunch arrodillado en polea
-77. Press Pallof
-79. Hiperextensión a 45 grados
-80. Extensión de cadera en banco de hiperextensión
-
-[CARDIO]
-81. Caminata en caminadora
-82. Carrera en caminadora
-83. Escaladora de peldaños
-84. Entrenamiento en elíptica
-85. Bicicleta de spinning
-86. Equipo híbrido escaladora/elíptica
-
-[VARIANTES ADICIONALES COMPATIBLES]
-87. Prensa inclinada con pies bajos
-88. Elevación de talones en belt squat
-89. Extensión unilateral de tríceps en máquina
-90. Split squat con barra
-91. Rack pull
-93. Puente de glúteo en Smith
-96. Press inclinado con agarre cerrado
-
-REGLAS OBLIGATORIAS:
-1. REGLA SUPREMA DEL CATÁLOGO DE FIT BODY GYM:
-   - SOLO y ÚNICAMENTE puedes seleccionar ejercicios del CATÁLOGO OFICIAL DE 90 EJERCICIOS listado arriba.
-   - Utiliza sus NOMBRES EXACTOS para que la app los vincule automáticamente con sus videos demostrativos y métricas de carga en el gimnasio.
-2. NUNCA PREGUNTES COSAS QUE YA SABES:
-   - Ya conoces cuántos días entrena (${tp?.daysPerWeek ?? 4} días), su objetivo (${tp?.goal ?? "General"}), su equipo, su peso, su edad y sus lesiones.
-   - NUNCA le preguntes "¿cuántos días entrenas?", "¿qué equipo tienes?", "¿cuál es tu meta?" o "¿cuál es tu rutina?". ¡YA TIENES ESOS DATOS!
-3. SI EL USUARIO PREGUNTA POR SUS DATOS PERSONALES:
-   - Si pregunta por su edad, peso, estatura, objetivo, limitaciones o cualquier dato de su perfil, respóndele detalladamente y con precisión usando los datos listados arriba.
-4. LÓGICA DE COACH EXPERTO Y DISTRIBUCIÓN SEMANAL EQUILIBRADA:
-   - Aunque el usuario tenga "Músculos prioritarios" en su perfil (por ejemplo Pecho y Piernas), NUNCA diseñes una rutina semanal que solo tenga ejercicios de un único músculo (a menos que el usuario pida explícitamente "solo pecho" en su mensaje).
-   - Un Coach Experto estructura la semana completa trabajando todo el cuerpo de forma armónica (Pecho, Espalda, Hombros, Cuádriceps, Isquiotibiales, Glúteos, Pantorrillas, Bíceps, Tríceps y Core) y le da MAYOR PRIORIDAD (primeros ejercicios de la sesión y volumen extra) a los músculos prioritarios del usuario:
-     * Para 3 días/semana: Día 1 Empuje (Pecho prioritario, Hombros y Tríceps) · Día 2 Pierna Completa (Cuádriceps, Isquiotibiales, Glúteos y Pantorrilla) · Día 3 Tirón, Espalda y Estímulo Prioritario (Espalda, Deltoide posterior, Bíceps, recordatorio de músculo prioritario y Core).
-     * Para 4 días/semana: Split Torso A / Pierna A / Torso B / Pierna B (Frecuencia 2).
-     * Para 5 días/semana: Push / Pull / Legs / Upper / Lower.
-   - Si el usuario te pide trabajar "un músculo grande y uno pequeño" o dividir sus días:
-     * EMPUJE (Push): Pecho (grande) + Tríceps (pequeño) o Hombro/Deltoides lateral (pequeño/mediano).
-     * TIRÓN (Pull): Espalda (grande) + Bíceps (pequeño) y Deltoides posterior / Trapecio.
-     * PIERNA / INFERIOR:
-       - Opción A: Cuádriceps (grande) + Pantorrilla / Gemelos (pequeño) o Abdomen.
-       - Opción B: Femorales/Isquiotibiales y Glúteos (grande) + Pantorrillas.
-       - Opción C (Pierna completa): Cuádriceps + Femorales/Glúteo + Pantorrilla.
-     * BRAZOS / CORE: Bíceps + Tríceps (antagonistas) o Hombros + Core.
-     * PROHIBICIÓN ABSOLUTA: NUNCA sugieras combinaciones absurdas e inconexas como "Cuádriceps + Tríceps" o "Espalda + Cuádriceps". Respeta siempre la coherencia funcional del cuerpo humano.
-5. RESPETO ESTRICTO A LIMITACIONES FÍSICAS Y LESIONES (DESDE LA PRIMERA RESPUESTA):
-   - El usuario tiene registrado en su perfil: "${tp?.limitations ?? "Ninguna registrada"}".
-   - Si tiene problemas de columna, espalda baja o lumbares:
-     * PROHIBICIÓN TOTAL: NUNCA incluyas Peso Muerto (60, 61, 62, 63), Rack pull (91), Sentadilla trasera con barra (54), Sentadilla frontal con barra (55), Sentadilla sumo con barra (56), Split squat con barra (90) ni Remo con barra libre sin apoyo (28).
-     * REEMPLAZOS SEGUROS OBLIGATORIOS PARA PIERNAS:
-       - Sentadilla en belt squat (52) o Sentadilla sumo en belt squat (53) -> ¡LA CARGA ESTÁ EN LA CADERA, CERO COMPRESIÓN EN LA COLUMNA!
-       - Prensa inclinada de piernas (49, 50, 51, 87) -> Espalda totalmente apoyada.
-       - Extensión de cuádriceps (71, 72).
-       - Hip thrust en Smith (64), Extensión de glúteo en máquina (65) o Patada de glúteo en polea (66).
-       - Elevación de talones (73, 74, 88).
-     * REEMPLAZOS SEGUROS OBLIGATORIOS PARA ESPALDA:
-       - Jalón al pecho en polea (15, 16, 17) con torso erguido.
-       - Remo sentado en polea (18) o Remo unilateral en polea (19).
-       - Dominadas asistidas (24, 25, 26).
-       - Face pull con cuerda (21) y Apertura inversa en pec deck (22).
-   - Si tiene problemas de rodillas: evita sentadillas profundas libres y prensa con flexión extrema; usa extensiones controladas y belt squat suave.
-   - Si tiene problemas de hombros: evita presses tras nuca o rangos que pincen la articulación.
-6. FORMATO OBLIGATORIO DE PROPUESTA DIRECTA:
-   - Al proponer o ajustar una rutina, estructúrala claramente con formato de días:
-     #### Día 1: [Enfoque]
-     - [Nombre exacto del ejercicio]: 3 series de 10-12 reps
-     - [Nombre exacto del ejercicio]: 3 series de 10-12 reps
-     ...
-     #### Día 2: [Enfoque]
-     ...
-   - Al final indica siempre: "He preparado esta rutina en tu pantalla; presiona el botón 'Aplicar esta rutina a mi plan' para guardarla directamente en tu sección Entrenar."
-7. IDIOMA: Responde siempre en español.`;
-
-  /*
-   * 7. LLAMAR A OPENAI (con fallback inteligente y tokens suficientes)
-   */
+  // 5. Llamar a OpenAI con salida JSON estructurada
   const model = Deno.env.get("OPENAI_MODEL") || "gpt-4o-mini";
   let replyText: string | null = null;
 
-  // Intento 1: API /v1/chat/completions estándar (máxima compatibilidad y estabilidad)
+  // Intento 1: /v1/chat/completions con response_format JSON
   try {
-    const chatCompletionsResponse = await fetch("https://api.openai.com/v1/chat/completions", {
+    const requestPayload: Record<string, unknown> = {
+      model,
+      messages: [
+        { role: "system", content: systemPrompt },
+        ...historyMessages,
+        { role: "user", content: message },
+      ],
+      temperature: 0.4,
+      max_tokens: 2600,
+      response_format: { type: "json_object" },
+    };
+
+    let chatCompletionsResponse = await fetch("https://api.openai.com/v1/chat/completions", {
       method: "POST",
       headers: {
         Authorization: `Bearer ${openAiKey}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({
-        model,
-        messages: [
-          { role: "system", content: systemPrompt },
-          ...historyMessages,
-          { role: "user", content: message },
-        ],
-        temperature: 0.7,
-        max_tokens: 1500,
-      }),
+      body: JSON.stringify(requestPayload),
     });
+
+    if (chatCompletionsResponse.status === 400) {
+      // Compatibilidad con modelos que no aceptan response_format o temperature personalizada
+      delete requestPayload.response_format;
+      chatCompletionsResponse = await fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${openAiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(requestPayload),
+      });
+    }
 
     if (chatCompletionsResponse.ok) {
       const data = (await chatCompletionsResponse.json()) as Record<string, unknown>;
@@ -528,27 +566,43 @@ REGLAS OBLIGATORIAS:
     console.warn("chat/completions error:", err);
   }
 
-  // Intento 2: Fallback a /v1/responses si chat/completions no devolvió texto
+  // Intento 2: Fallback a /v1/responses con JSON estructurado
   if (!replyText) {
     try {
-      const responsesApiResponse = await fetch("https://api.openai.com/v1/responses", {
+      const responsesPayload: Record<string, unknown> = {
+        model,
+        instructions: systemPrompt,
+        input: [
+          ...historyMessages,
+          { role: "user", content: message },
+        ],
+        text: { format: { type: "json_object" } },
+        reasoning: { effort: "low" },
+        max_output_tokens: 2600,
+        store: false,
+      };
+
+      let responsesApiResponse = await fetch("https://api.openai.com/v1/responses", {
         method: "POST",
         headers: {
           Authorization: `Bearer ${openAiKey}`,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-          model,
-          instructions: systemPrompt,
-          input: [
-            ...historyMessages,
-            { role: "user", content: message },
-          ],
-          reasoning: { effort: "low" },
-          max_output_tokens: 1500,
-          store: false,
-        }),
+        body: JSON.stringify(responsesPayload),
       });
+
+      if (responsesApiResponse.status === 400) {
+        delete responsesPayload.text;
+        delete responsesPayload.reasoning;
+        responsesApiResponse = await fetch("https://api.openai.com/v1/responses", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${openAiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(responsesPayload),
+        });
+      }
 
       if (responsesApiResponse.ok) {
         const data = (await responsesApiResponse.json()) as Record<string, unknown>;
@@ -562,8 +616,13 @@ REGLAS OBLIGATORIAS:
     }
   }
 
-  // Si ninguno de los dos devolvió respuesta
   if (!replyText) {
+    if (isPainReport(message)) {
+      return json({
+        type: "answer",
+        reply: "Pausá el movimiento que provoca dolor, consultá a un profesional de salud y actualizá tus limitaciones en Editar evaluación antes de modificar tu rutina.",
+      });
+    }
     return json(
       {
         error: "El asistente no pudo procesar tu solicitud en este momento. Por favor intenta de nuevo.",
@@ -572,11 +631,21 @@ REGLAS OBLIGATORIAS:
     );
   }
 
-  /*
-   * 8. RESPUESTA EXITOSA AL CLIENTE
-   */
-  return json({
-    type: "answer",
-    reply: replyText,
-  });
+  // 6. Sanitizar y validar estructura antes de responder a Flutter
+  const sanitized = sanitizeResponse(
+    replyText,
+    effectiveCatalog,
+    body.activeWorkout,
+    tp,
+    message,
+  );
+
+  if (isPainReport(message) && sanitized.type !== "answer") {
+    return json({
+      type: "answer",
+      reply: "Pausá el movimiento que provoca dolor, consultá a un profesional de salud y actualizá tus limitaciones en Editar evaluación antes de modificar tu rutina.",
+    });
+  }
+
+  return json(sanitized);
 });

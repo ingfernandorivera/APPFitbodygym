@@ -1,0 +1,775 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:fit_body_gym/core/theme/app_theme.dart';
+import 'package:fit_body_gym/features/ai_chat/data/ai_chat_service.dart';
+import 'package:fit_body_gym/features/ai_chat/data/routine_chat_modifier.dart';
+import 'package:fit_body_gym/features/ai_chat/data/workout_proposal_validator.dart';
+import 'package:fit_body_gym/features/ai_chat/models/ai_chat_response.dart';
+import 'package:fit_body_gym/features/ai_chat/pages/ai_chat_page.dart';
+import 'package:fit_body_gym/features/assessment/data/training_profile_store.dart';
+import 'package:fit_body_gym/features/assessment/models/training_profile.dart';
+import 'package:fit_body_gym/features/training/data/exercise_catalog.dart';
+import 'package:fit_body_gym/features/training/data/split_planner.dart';
+import 'package:fit_body_gym/features/training/data/workout_history_store.dart';
+import 'package:fit_body_gym/features/training/data/workout_plan_store.dart';
+import 'package:fit_body_gym/features/training/models/workout_plan.dart';
+import 'package:fit_body_gym/features/training/models/workout_session.dart';
+
+class _RecordingAiChatService extends AiChatService {
+  _RecordingAiChatService({this.replyBuilder});
+
+  final AiChatResponse Function(String message)? replyBuilder;
+  int callCount = 0;
+
+  @override
+  Future<AiChatResponse> reply({
+    required String message,
+    required List<Map<String, String>> history,
+    Map<String, dynamic>? trainingProfile,
+    Map<String, dynamic>? activeWorkout,
+    Map<String, dynamic>? progressSummary,
+  }) async {
+    callCount++;
+    if (replyBuilder != null) return replyBuilder!(message);
+    return const AiChatResponse(
+      reply: 'Respuesta remota.',
+      action: AiWorkoutAction(type: AiActionType.answer),
+    );
+  }
+}
+
+void main() {
+  final now = DateTime(2026, 12, 30, 14);
+  RoutineChatModifier modifier() => RoutineChatModifier(clock: () => now);
+
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  WorkoutExercise ex(
+    String id, {
+    int sets = 3,
+    int minReps = 8,
+    int maxReps = 12,
+    int rest = 90,
+    int rir = 2,
+  }) => ExerciseCatalog.byId(id).copyWith(
+    sets: sets,
+    targetMin: minReps,
+    targetMax: maxReps,
+    restSeconds: rest,
+    targetRir: rir,
+  );
+
+  const intermediateProfile = TrainingProfile(
+    weightKg: 76,
+    heightCm: 175,
+    age: 28,
+    goal: 'Ganar masa muscular',
+    experience: 'Intermedio',
+    daysPerWeek: 4,
+    minutesPerSession: 75,
+    preferences: '',
+    limitations: '',
+    equipment: 'Gimnasio completo',
+  );
+
+  WorkoutPlan basePlan() => WorkoutPlan(
+    id: 'plan_p8',
+    name: 'Torso / Pierna Base',
+    goal: 'Ganar masa muscular',
+    createdAt: now.subtract(const Duration(days: 14)),
+    version: 1,
+    block: 1,
+    week: 2,
+    totalWeeks: 4,
+    plannedMinutes: 75,
+    source: 'ai',
+    changeReason: 'Plan base',
+    days: [
+      WorkoutDay(
+        dayNumber: 1,
+        title: 'Torso A',
+        focus: 'Pecho y espalda',
+        estimatedMinutes: 45,
+        exercises: [
+          ex('seated_row', sets: 3, minReps: 10, maxReps: 12, rest: 90),
+          ex('bench_press_barbell', sets: 3, minReps: 8, maxReps: 10, rest: 120),
+          ex('lat_pulldown', sets: 3, minReps: 10, maxReps: 12, rest: 90),
+          ex('lateral_raise', sets: 3, minReps: 12, maxReps: 15, rest: 60),
+          ex('rope_tricep_pushdown', sets: 3, minReps: 10, maxReps: 12, rest: 60),
+        ],
+      ),
+      WorkoutDay(
+        dayNumber: 2,
+        title: 'Pierna A',
+        focus: 'Tren inferior',
+        estimatedMinutes: 45,
+        exercises: [
+          ex('squat_barbell', sets: 4, minReps: 6, maxReps: 8, rest: 150),
+          ex('leg_press', sets: 3, minReps: 10, maxReps: 12, rest: 120),
+          ex('leg_curl', sets: 3, minReps: 10, maxReps: 12, rest: 90),
+          ex('machine_crunch', sets: 3, minReps: 12, maxReps: 15, rest: 60),
+        ],
+      ),
+      WorkoutDay(
+        dayNumber: 3,
+        title: 'Torso B',
+        focus: 'Hombros y brazos',
+        estimatedMinutes: 40,
+        exercises: [
+          ex('incline_dumbbell_press', sets: 3, minReps: 8, maxReps: 12, rest: 90),
+          ex('dumbbell_row', sets: 3, minReps: 10, maxReps: 12, rest: 90),
+          ex('dumbbell_shoulder_press', sets: 3, minReps: 8, maxReps: 10, rest: 90),
+          ex('dumbbell_curl', sets: 3, minReps: 10, maxReps: 12, rest: 60),
+        ],
+      ),
+      WorkoutDay(
+        dayNumber: 4,
+        title: 'Pierna B',
+        focus: 'Glúteos y femoral',
+        estimatedMinutes: 40,
+        exercises: [
+          ex('hip_thrust_smith', sets: 4, minReps: 8, maxReps: 12, rest: 120),
+          ex('romanian_deadlift_barbell', sets: 3, minReps: 8, maxReps: 10, rest: 120),
+          ex('leg_press_calf_raise', sets: 3, minReps: 12, maxReps: 15, rest: 60),
+        ],
+      ),
+    ],
+  );
+
+  group('Punto 8 · Clasificación de intenciones en lenguaje natural', () {
+    test('distingue exactamente los 7 escenarios del usuario y deja pasar cambios amplios', () {
+      final plan = basePlan();
+
+      expect(
+        RoutineChatModifier.classifyIntent('Quiero darle más prioridad al pecho', activePlan: plan).kind,
+        ChatIntentKind.permanentBoostPriority,
+      );
+      expect(
+        RoutineChatModifier.classifyIntent('Cambiame solamente el ejercicio de sentadilla', activePlan: plan).kind,
+        ChatIntentKind.permanentReplaceExercise,
+      );
+      expect(
+        RoutineChatModifier.classifyIntent('Esta semana solo puedo venir tres días', activePlan: plan).kind,
+        ChatIntentKind.temporaryWeekDays,
+      );
+      expect(
+        RoutineChatModifier.classifyIntent('Aplicar esta semana de 3 días', activePlan: plan).kind,
+        ChatIntentKind.applyTemporaryWeekDays,
+      );
+      expect(
+        RoutineChatModifier.classifyIntent('Hoy tengo únicamente 30 minutos', activePlan: plan).kind,
+        ChatIntentKind.temporaryTodayTime,
+      );
+      expect(
+        RoutineChatModifier.classifyIntent('La máquina está ocupada', activePlan: plan).kind,
+        ChatIntentKind.temporaryMachineBusy,
+      );
+      expect(
+        RoutineChatModifier.classifyIntent('Me está molestando la rodilla', activePlan: plan).kind,
+        ChatIntentKind.painReport,
+      );
+      expect(
+        RoutineChatModifier.classifyIntent('Quiero mantener mi rutina, pero cambiar los ejercicios de espalda', activePlan: plan).kind,
+        ChatIntentKind.permanentReplaceMuscleGroup,
+      );
+
+      // Solicitudes amplias existentes NO deben interceptarse
+      for (final wide in [
+        'necesito cambiar mi rutina mas enfocada a pecho y piernas',
+        'quiero una rutina de 3 dias pero enfocada solo en pecho',
+        'dame una mejor rutina',
+        'Quiero cambiar mi rutina porque estoy estancado',
+      ]) {
+        expect(
+          RoutineChatModifier.classifyIntent(wide, activePlan: plan).kind,
+          ChatIntentKind.other,
+          reason: 'No debe interceptar: "$wide"',
+        );
+      }
+
+      // Prioridad con plan vacío -> other
+      final emptyPlan = plan.copyWith(days: const []);
+      expect(
+        RoutineChatModifier.classifyIntent('Quiero darle más prioridad al pecho', activePlan: emptyPlan).kind,
+        ChatIntentKind.other,
+      );
+    });
+  });
+
+  group('Punto 8 · Modificaciones quirúrgicas y temporales', () {
+    test('sustituir solamente sentadilla emite replace_exercise válido y conserva el resto intacto', () {
+      final plan = basePlan();
+      final squat = plan.days[1].exercises.first;
+      final resp = modifier().replaceSingleExercise(
+        text: 'Cambiame solamente el ejercicio de sentadilla',
+        activePlan: plan,
+        profile: intermediateProfile,
+      );
+
+      expect(resp.action.type, AiActionType.replaceExercise);
+      expect(resp.action.dayNumber, 2);
+      expect(resp.action.exerciseId, squat.stableId);
+
+      // Round-trip de caché JSON
+      final reparsed = AiChatResponse.parse(resp.toJson());
+      expect(reparsed.action.type, AiActionType.replaceExercise);
+
+      // Validar contra WorkoutProposalValidator
+      final issues = WorkoutProposalValidator(ExerciseCatalog.exercises).validate(
+        resp.action,
+        current: plan,
+        profile: intermediateProfile,
+      );
+      expect(issues, isEmpty);
+
+      final proposed = resp.action.plan!;
+      expect(proposed.id, plan.id);
+      expect(proposed.version, plan.version + 1);
+      expect(proposed.block, plan.block);
+      expect(proposed.week, plan.week);
+
+      // Otros días idénticos byte a byte
+      for (final di in [0, 2, 3]) {
+        expect(jsonEncode(proposed.days[di].toJson()), jsonEncode(plan.days[di].toJson()));
+      }
+      // Otros ejercicios del día 2 idénticos byte a byte
+      for (var ei = 1; ei < plan.days[1].exercises.length; ei++) {
+        expect(
+          jsonEncode(proposed.days[1].exercises[ei].toJson()),
+          jsonEncode(plan.days[1].exercises[ei].toJson()),
+        );
+      }
+      // El reemplazo conserva series, reps, descanso y RIR
+      final replaced = proposed.days[1].exercises.first;
+      expect(replaced.stableId, isNot(squat.stableId));
+      expect(replaced.sets, squat.sets);
+      expect(replaced.minReps, squat.minReps);
+      expect(replaced.maxReps, squat.maxReps);
+      expect(replaced.restSeconds, squat.restSeconds);
+      expect(replaced.targetRir, squat.targetRir);
+    });
+
+    test('reemplazo explícito compatible funciona e incompatible por lesión se rechaza', () {
+      final plan = basePlan();
+      final ok = modifier().replaceSingleExercise(
+        text: 'Cambiame la sentadilla',
+        activePlan: plan,
+        profile: intermediateProfile,
+        replacementQuery: 'sentadilla goblet',
+      );
+      expect(ok.action.type, AiActionType.replaceExercise);
+      expect(ok.action.plan!.days[1].exercises.first.id, 'goblet_squat');
+
+      final kneeProfile = intermediateProfile.copyWith(limitations: 'Rodilla');
+      final blocked = modifier().replaceSingleExercise(
+        text: 'Cambiame la sentadilla',
+        activePlan: plan,
+        profile: kneeProfile,
+        replacementQuery: 'prensa inclinada',
+      );
+      expect(blocked.action.isProposal, isFalse);
+      expect(blocked.reply, contains('no es compatible'));
+    });
+
+    test('cambiar solo los ejercicios de espalda conserva pecho, piernas, hombros, brazos y core', () {
+      final plan = basePlan();
+      final resp = modifier().replaceMuscleGroupExercises(
+        muscles: const ['Espalda'],
+        activePlan: plan,
+        profile: intermediateProfile,
+      );
+
+      expect(resp.action.type, AiActionType.modifyWorkout);
+      final issues = WorkoutProposalValidator(ExerciseCatalog.exercises).validate(
+        resp.action,
+        current: plan,
+        profile: intermediateProfile,
+      );
+      expect(issues, isEmpty);
+
+      final proposed = resp.action.plan!;
+      var replacedCount = 0;
+      for (var di = 0; di < plan.days.length; di++) {
+        for (var ei = 0; ei < plan.days[di].exercises.length; ei++) {
+          final before = plan.days[di].exercises[ei];
+          final after = proposed.days[di].exercises[ei];
+          final isBack = SplitPlanner.primaryMuscleKeys(before).contains(MuscleGroupKey.espalda);
+          if (isBack) {
+            expect(after.stableId, isNot(before.stableId));
+            expect(after.sets, before.sets);
+            expect(after.minReps, before.minReps);
+            expect(after.maxReps, before.maxReps);
+            expect(after.restSeconds, before.restSeconds);
+            replacedCount++;
+          } else {
+            expect(jsonEncode(after.toJson()), jsonEncode(before.toJson()));
+          }
+        }
+      }
+      expect(replacedCount, 3);
+    });
+
+    test('priorizar pecho aumenta su protagonismo sin eliminar otros músculos y respeta límite principiante', () {
+      final plan = basePlan();
+      final resp = modifier().boostMusclePriority(
+        muscles: const ['Pecho'],
+        activePlan: plan,
+        profile: intermediateProfile,
+      );
+      expect(resp.action.type, AiActionType.modifyWorkout);
+      final issues = WorkoutProposalValidator(ExerciseCatalog.exercises).validate(
+        resp.action,
+        current: plan,
+        profile: intermediateProfile,
+      );
+      expect(issues, isEmpty);
+
+      final proposed = resp.action.plan!;
+      final beforeChest = plan.days
+          .expand((d) => d.exercises)
+          .where((e) => SplitPlanner.primaryMuscleKeys(e).contains(MuscleGroupKey.pecho))
+          .fold<int>(0, (s, e) => s + e.sets);
+      final afterChest = proposed.days
+          .expand((d) => d.exercises)
+          .where((e) => SplitPlanner.primaryMuscleKeys(e).contains(MuscleGroupKey.pecho))
+          .fold<int>(0, (s, e) => s + e.sets);
+      expect(afterChest, greaterThan(beforeChest));
+      // El pecho queda primero en el Día 1
+      expect(
+        SplitPlanner.primaryMuscleKeys(proposed.days.first.exercises.first),
+        contains(MuscleGroupKey.pecho),
+      );
+      // Todos los demás ejercicios existentes se conservan
+      for (final oldEx in plan.days.expand((d) => d.exercises)) {
+        expect(
+          proposed.days.expand((d) => d.exercises).any((e) => e.stableId == oldEx.stableId),
+          isTrue,
+        );
+      }
+
+      // Límite de 12 series para principiantes
+      final beginnerProfile = intermediateProfile.copyWith(experience: 'Principiante');
+      final beginnerPlan = basePlan().copyWith(
+        days: [
+          basePlan().days.first.copyWith(
+            exercises: [
+              ex('bench_press_barbell', sets: 3),
+              ex('seated_row', sets: 3),
+              ex('squat_barbell', sets: 3),
+              ex('lateral_raise', sets: 3),
+            ],
+          ),
+        ],
+      );
+      final begResp = modifier().boostMusclePriority(
+        muscles: const ['Pecho'],
+        activePlan: beginnerPlan,
+        profile: beginnerProfile,
+      );
+      if (begResp.action.isProposal) {
+        final totalSets = begResp.action.plan!.days.first.exercises.fold<int>(0, (s, e) => s + e.sets);
+        expect(totalSets, lessThanOrEqualTo(12));
+        expect(
+          WorkoutProposalValidator(ExerciseCatalog.exercises).validate(
+            begResp.action,
+            current: beginnerPlan,
+            profile: beginnerProfile,
+          ),
+          isEmpty,
+        );
+      }
+    });
+
+    test('hoy 30 minutos condensa temporalmente la sesión a <= 30 min sin tocar el plan', () {
+      final plan = basePlan();
+      final resp = modifier().buildTodayExpressPlan(
+        activePlan: plan,
+        availableMinutes: 30,
+        history: const [],
+      );
+      expect(resp.action.type, AiActionType.answer);
+      expect(resp.reply, contains('Cambio temporal solo para hoy'));
+      expect(resp.reply, contains('rutina guardada y tu historial siguen intactos'));
+      final match = RegExp(r'~(\d+)\s*min').firstMatch(resp.reply);
+      expect(match, isNotNull);
+      expect(int.parse(match!.group(1)!), lessThanOrEqualTo(30));
+    });
+
+    test('máquina ocupada específica y genérica no modifican la rutina', () {
+      final plan = basePlan();
+      final specific = modifier().buildMachineBusyGuidance(
+        text: 'La máquina de prensa está ocupada',
+        activePlan: plan,
+        profile: intermediateProfile,
+        history: const [],
+      );
+      expect(specific.action.type, AiActionType.answer);
+      expect(specific.reply, contains('Alternativa temporal solo para hoy'));
+      expect(specific.reply, contains('Prensa'));
+
+      final generic = modifier().buildMachineBusyGuidance(
+        text: 'La máquina está ocupada',
+        activePlan: plan,
+        profile: intermediateProfile,
+        history: const [],
+      );
+      expect(generic.action.type, AiActionType.requestMoreInformation);
+      expect(generic.reply, contains('¿Cuál máquina está ocupada'));
+    });
+
+    test('buildPainGuidance identifica los ejercicios afectados de rodilla en la rutina activa', () {
+      final plan = basePlan();
+      final guidance = modifier().buildPainGuidance(
+        'Me está molestando la rodilla',
+        activePlan: plan,
+        profile: intermediateProfile,
+      );
+      expect(guidance, startsWith('Pausá el movimiento que provoca dolor.'));
+      expect(guidance, contains('rodilla'));
+      expect(guidance, contains('Sentadilla trasera con barra'));
+      expect(guidance, contains('Editar evaluación'));
+    });
+  });
+
+  group('Punto 8 · Integración UI en AiChatPage y móvil estrecho', () {
+    testWidgets('sustituir sentadilla, cancelar, aplicar, conservar historial y restaurar versión anterior', (
+      tester,
+    ) async {
+      const userId = 'p8-replace';
+      final profileStore = TrainingProfileStore(storageUserId: userId);
+      final planStore = WorkoutPlanStore(storageUserId: userId);
+      final historyStore = WorkoutHistoryStore(storageUserId: userId);
+      await profileStore.save(intermediateProfile);
+      await planStore.save(basePlan());
+      await historyStore.add(
+        WorkoutSession(
+          planId: 'plan_p8',
+          planName: 'Torso / Pierna Base',
+          dayNumber: 2,
+          dayTitle: 'Pierna A',
+          completedAt: now.subtract(const Duration(days: 3)),
+          durationSeconds: 2700,
+          results: [
+            ExerciseResult(
+              exerciseId: ExerciseCatalog.byId('squat_barbell').stableId,
+              exerciseName: 'Sentadilla trasera con barra',
+              sets: const [SetResult(weightKg: 80, repetitions: 8, completed: true)],
+            ),
+          ],
+        ),
+      );
+      final service = _RecordingAiChatService();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark,
+          home: Scaffold(
+            body: AiChatPage(
+              storageUserId: userId,
+              profileStore: profileStore,
+              planStore: planStore,
+              historyStore: historyStore,
+              chatService: service,
+              onOpenTraining: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 1. Pedir cambio puntual y Cancelar
+      await tester.enterText(find.byType(TextField), 'Cambiame solamente el ejercicio de sentadilla');
+      await tester.tap(find.byIcon(Icons.send_rounded));
+      await tester.pumpAndSettle();
+      expect(service.callCount, 0);
+      expect(find.textContaining('Sustitución puntual · Día 2'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      expect((await planStore.load())!.version, 1);
+
+      // 2. Pedir de nuevo y Aplicar
+      await tester.enterText(find.byType(TextField), 'Cambiame solamente el ejercicio de sentadilla');
+      await tester.tap(find.byIcon(Icons.send_rounded));
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(ListView), const Offset(0, -1000));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Aplicar').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Aplicar').last);
+      await tester.pumpAndSettle();
+
+      final applied = await planStore.load();
+      expect(applied!.version, 2);
+      expect(applied.days[1].exercises.first.id, isNot('squat_barbell'));
+      // Historial intacto
+      expect((await historyStore.load()).length, 1);
+
+      // 3. Restaurar versión anterior
+      await tester.tap(find.text('Restaurar versión anterior'));
+      await tester.pumpAndSettle();
+      final restored = await planStore.load();
+      expect(restored!.version, 3);
+      expect(restored.days[1].exercises.first.id, 'squat_barbell');
+    });
+
+    testWidgets('semana temporal no altera plan hasta pedir aplicar; dolor pausa y bloquea propuestas', (
+      tester,
+    ) async {
+      const userId = 'p8-temp';
+      final profileStore = TrainingProfileStore(storageUserId: userId);
+      final planStore = WorkoutPlanStore(storageUserId: userId);
+      final historyStore = WorkoutHistoryStore(storageUserId: userId);
+      await profileStore.save(intermediateProfile);
+      await planStore.save(basePlan());
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark,
+          home: Scaffold(
+            body: AiChatPage(
+              storageUserId: userId,
+              profileStore: profileStore,
+              planStore: planStore,
+              historyStore: historyStore,
+              chatService: _RecordingAiChatService(),
+              onOpenTraining: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Temporal: 3 días esta semana -> solo texto, sin botón Aplicar
+      await tester.enterText(find.byType(TextField), 'Esta semana solo puedo venir tres días');
+      await tester.tap(find.byIcon(Icons.send_rounded));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Cambio temporal solo para esta semana'), findsOneWidget);
+      expect(find.text('Aplicar'), findsNothing);
+      expect((await planStore.load())!.days.length, 4);
+
+      // Aplicar esta semana -> muestra tarjeta, aplica 3 días, y permite restaurar 4 días
+      await tester.enterText(find.byType(TextField), 'Aplicar esta semana de 3 días');
+      await tester.tap(find.byIcon(Icons.send_rounded));
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(ListView), const Offset(0, -1000));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Aplicar').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Aplicar').last);
+      await tester.pumpAndSettle();
+      expect((await planStore.load())!.days.length, 3);
+
+      await tester.tap(find.text('Restaurar versión anterior'));
+      await tester.pumpAndSettle();
+      expect((await planStore.load())!.days.length, 4);
+
+      // Reporte de dolor en rodilla -> activa revisión y lista ejercicio afectado
+      await tester.enterText(find.byType(TextField), 'Me está molestando la rodilla');
+      await tester.tap(find.byIcon(Icons.send_rounded));
+      await tester.pumpAndSettle();
+      expect(await profileStore.needsReview(), isTrue);
+      expect(find.textContaining('Pausá el movimiento que provoca dolor'), findsOneWidget);
+      expect(find.textContaining('Sentadilla trasera con barra'), findsWidgets);
+    });
+
+    testWidgets('Smoke móvil sin overflow (360×640, textScaler 1.2) con tarjeta replace_exercise', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      const userId = 'p8-mobile';
+      final profileStore = TrainingProfileStore(storageUserId: userId);
+      final planStore = WorkoutPlanStore(storageUserId: userId);
+      final historyStore = WorkoutHistoryStore(storageUserId: userId);
+      await profileStore.save(intermediateProfile);
+      await planStore.save(basePlan());
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark,
+          home: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(360, 640),
+              textScaler: TextScaler.linear(1.2),
+            ),
+            child: Scaffold(
+              body: AiChatPage(
+                storageUserId: userId,
+                profileStore: profileStore,
+                planStore: planStore,
+                historyStore: historyStore,
+                chatService: _RecordingAiChatService(),
+                onOpenTraining: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), 'Cambiame solamente el ejercicio de sentadilla');
+      await tester.tap(find.byIcon(Icons.send_rounded));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Punto 9: AiChatPage acepta y aplica acciones estructuradas remotas de Supabase', (
+      tester,
+    ) async {
+      const userId = 'p9-structured';
+      final profileStore = TrainingProfileStore(storageUserId: userId);
+      final planStore = WorkoutPlanStore(storageUserId: userId);
+      final historyStore = WorkoutHistoryStore(storageUserId: userId);
+      await profileStore.save(intermediateProfile);
+
+      final initial = basePlan().copyWith(
+        id: 'plan_p9_remote',
+        version: 1,
+        days: [basePlan().days.first],
+      );
+      final modified = initial.copyWith(
+        version: 2,
+        changeReason: 'Ajuste remoto estructurado',
+        days: [
+          initial.days.first.copyWith(
+            exercises: [
+              initial.days.first.exercises.first,
+              ex('dumbbell_press', sets: 3, minReps: 10, maxReps: 12, rest: 90),
+              ...initial.days.first.exercises.skip(2),
+            ],
+          ),
+        ],
+      );
+      final replaced = modified.copyWith(
+        version: 3,
+        changeReason: 'Reemplazo remoto puntual',
+        days: [
+          modified.days.first.copyWith(
+            exercises: [
+              modified.days.first.exercises.first,
+              ex('incline_dumbbell_press', sets: 3, minReps: 10, maxReps: 12, rest: 90),
+              ...modified.days.first.exercises.skip(2),
+            ],
+          ),
+        ],
+      );
+
+      final service = _RecordingAiChatService(
+        replyBuilder: (msg) {
+          if (msg.contains('primera')) {
+            return AiChatResponse(
+              reply: 'Aquí tienes tu primera rutina estructurada.',
+              action: AiWorkoutAction(
+                type: AiActionType.proposeWorkout,
+                plan: initial,
+                expectedVersion: 0,
+              ),
+            );
+          }
+          if (msg.contains('ajusta')) {
+            return AiChatResponse(
+              reply: 'Ajusté el primer ejercicio manteniendo todo lo demás.',
+              action: AiWorkoutAction(
+                type: AiActionType.modifyWorkout,
+                plan: modified,
+                expectedVersion: 1,
+                expectedPlanId: initial.id,
+              ),
+            );
+          }
+          if (msg.contains('alternativa remota')) {
+            return AiChatResponse(
+              reply: 'Cambié solo el ejercicio indicado.',
+              action: AiWorkoutAction(
+                type: AiActionType.replaceExercise,
+                plan: replaced,
+                expectedVersion: 2,
+                expectedPlanId: initial.id,
+                dayNumber: 1,
+                exerciseId: modified.days.first.exercises[1].stableId,
+              ),
+            );
+          }
+          return const AiChatResponse(
+            reply: '¿Prefieres entrenar por la mañana o por la tarde?',
+            action: AiWorkoutAction(type: AiActionType.requestMoreInformation),
+          );
+        },
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark,
+          home: Scaffold(
+            body: AiChatPage(
+              storageUserId: userId,
+              profileStore: profileStore,
+              planStore: planStore,
+              historyStore: historyStore,
+              chatService: service,
+              onOpenTraining: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 1. request_more_information
+      await tester.enterText(find.byType(TextField), 'Tengo una duda de horario');
+      await tester.tap(find.byIcon(Icons.send_rounded));
+      await tester.pumpAndSettle();
+      expect(find.text('¿Prefieres entrenar por la mañana o por la tarde?'), findsOneWidget);
+      expect(find.text('Aplicar'), findsNothing);
+
+      // 2. propose_workout remoto
+      await tester.enterText(find.byType(TextField), 'Arma mi primera rutina');
+      await tester.tap(find.byIcon(Icons.send_rounded));
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(ListView), const Offset(0, -1000));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Aplicar').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Aplicar').last);
+      await tester.pumpAndSettle();
+      expect((await planStore.load())!.version, 1);
+
+      // 3. modify_workout remoto
+      await tester.enterText(find.byType(TextField), 'Por favor ajusta el primer bloque de mi rutina');
+      await tester.tap(find.byIcon(Icons.send_rounded));
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(ListView), const Offset(0, -1000));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Aplicar').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Aplicar').last);
+      await tester.pumpAndSettle();
+      final v2 = await planStore.load();
+      expect(v2!.version, 2);
+      expect(v2.days.first.exercises[1].id, 'dumbbell_press');
+
+      // 4. replace_exercise remoto
+      await tester.enterText(find.byType(TextField), 'Cambia mi rutina con una alternativa remota');
+      await tester.tap(find.byIcon(Icons.send_rounded));
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(ListView), const Offset(0, -1000));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Aplicar').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Aplicar').last);
+      await tester.pumpAndSettle();
+      final v3 = await planStore.load();
+      expect(v3!.version, 3);
+      expect(v3.days.first.exercises[1].id, 'incline_dumbbell_press');
+    });
+  });
+}

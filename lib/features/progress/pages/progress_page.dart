@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../training/data/progression_engine.dart';
+import '../../training/data/training_rules.dart';
 import '../../training/data/workout_history_store.dart';
 import '../../training/data/workout_plan_store.dart';
 import '../../training/models/workout_plan.dart';
@@ -92,6 +94,9 @@ class _ProgressPageState extends State<ProgressPage> {
             );
           }
           final (history, plan, m) = snapshot.data!;
+          final progression = plan == null
+              ? null
+              : const ProgressionEngine().evaluatePlan(plan, history: history);
           final trainedWeekdays = _trainedWeekdaysThisWeek(history);
           final todayWeekday = DateTime.now().toLocal().weekday;
           final adherencePct = m.adherence == null
@@ -353,6 +358,11 @@ class _ProgressPageState extends State<ProgressPage> {
                 ),
                 const SizedBox(height: 14),
 
+                if (progression != null && history.isNotEmpty) ...[
+                  _ProgressionSummaryCard(assessment: progression),
+                  const SizedBox(height: 14),
+                ],
+
                 // Nota informativa compacta de cálculo
                 Container(
                   padding: const EdgeInsets.symmetric(
@@ -428,12 +438,25 @@ class _ProgressPageState extends State<ProgressPage> {
                     ],
                   ),
                   const SizedBox(height: 12),
-                  ...m.exercises.values.map(
-                    (e) => _ExerciseProgressCard(
-                      exercise: e,
+                  ...m.exercises.entries.map((entry) {
+                    final exId = entry.key;
+                    final exProgress = entry.value;
+                    final rec = progression == null
+                        ? null
+                        : (progression.exerciseRecommendations[exId] ??
+                              progression.exerciseRecommendations.values
+                                  .where(
+                                    (r) =>
+                                        normalized(r.exerciseName) ==
+                                        normalized(exProgress.name),
+                                  )
+                                  .firstOrNull);
+                    return _ExerciseProgressCard(
+                      exercise: exProgress,
                       seriesFormatter: series,
-                    ),
-                  ),
+                      recommendation: rec,
+                    );
+                  }),
                 ],
 
                 const SizedBox(height: 24),
@@ -669,14 +692,125 @@ class _DashboardMetricTile extends StatelessWidget {
   }
 }
 
+class _ProgressionSummaryCard extends StatelessWidget {
+  const _ProgressionSummaryCard({required this.assessment});
+
+  final BlockProgressionAssessment assessment;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = assessment.needsProfessionalReview
+        ? Colors.orangeAccent
+        : assessment.needsDeload
+        ? Colors.amberAccent
+        : AppColors.brand;
+    final pills = <(String, Color)>[
+      if (assessment.readyToIncreaseCount > 0)
+        ('Subir carga: ${assessment.readyToIncreaseCount}', const Color(0xFF66BB6A)),
+      if (assessment.stagnatedCount > 0)
+        ('Estancados: ${assessment.stagnatedCount}', Colors.amberAccent),
+      if (assessment.skippedExerciseCount > 0)
+        ('Omitidos: ${assessment.skippedExerciseCount}', Colors.orangeAccent),
+      if (assessment.discomfortCount > 0)
+        ('Molestia: ${assessment.discomfortCount}', Colors.redAccent),
+    ];
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1A1214),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: accent.withValues(alpha: 0.4)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.trending_up_rounded, size: 18, color: accent),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Progresión inteligente',
+                  style: const TextStyle(
+                    color: AppColors.textPrimary,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              Text(
+                'B${assessment.block} · S${assessment.currentWeek}/${assessment.totalWeeks}',
+                style: TextStyle(
+                  color: accent,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            assessment.headline,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            assessment.summary,
+            style: const TextStyle(
+              color: AppColors.textMuted,
+              fontSize: 12,
+              height: 1.35,
+            ),
+          ),
+          if (pills.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final pill in pills)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: pill.$2.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      pill.$1,
+                      style: TextStyle(
+                        color: pill.$2,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 class _ExerciseProgressCard extends StatelessWidget {
   const _ExerciseProgressCard({
     required this.exercise,
     required this.seriesFormatter,
+    this.recommendation,
   });
 
   final ExerciseProgress exercise;
   final String Function(SetResult?) seriesFormatter;
+  final ExerciseProgressionRecommendation? recommendation;
 
   @override
   Widget build(BuildContext context) {
@@ -773,6 +907,41 @@ class _ExerciseProgressCard extends StatelessWidget {
                   ),
                 ),
               ),
+              if (recommendation != null)
+                Builder(
+                  builder: (_) {
+                    final badgeColor = switch (recommendation!.action) {
+                      ExerciseProgressionAction.increaseLoad ||
+                      ExerciseProgressionAction.increaseReps =>
+                        const Color(0xFF66BB6A),
+                      ExerciseProgressionAction.maintain => Colors.white70,
+                      ExerciseProgressionAction.reduceLoad ||
+                      ExerciseProgressionAction.deload ||
+                      ExerciseProgressionAction.substituteOrReview =>
+                        Colors.amberAccent,
+                      ExerciseProgressionAction.stopAndConsult =>
+                        Colors.orangeAccent,
+                    };
+                    return Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: badgeColor.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        recommendation!.badge,
+                        style: TextStyle(
+                          color: badgeColor,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    );
+                  },
+                ),
             ],
           ),
         ],

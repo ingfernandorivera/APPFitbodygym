@@ -9,6 +9,8 @@ import '../../profile/data/app_user_profile_store.dart';
 import '../../profile/models/app_user_profile.dart';
 import '../../training/data/demo_workout_generator.dart';
 import '../../training/data/exercise_catalog.dart';
+import '../../training/data/progression_engine.dart';
+import '../../training/data/trainer_alternatives.dart';
 import '../../training/data/training_rules.dart';
 import '../../training/data/workout_history_store.dart';
 import '../../training/data/workout_plan_store.dart';
@@ -16,6 +18,7 @@ import '../../training/models/workout_plan.dart';
 import '../../training/models/workout_session.dart';
 import '../data/ai_chat_service.dart';
 import '../data/chat_cache_store.dart';
+import '../data/routine_chat_modifier.dart';
 import '../data/workout_proposal_validator.dart';
 import '../models/ai_chat_response.dart';
 
@@ -117,13 +120,16 @@ class _ChatMessage {
     this.fromUser = false,
     this.response,
     this.status = 'pending',
+    this.allowSingleMuscle = false,
   });
   final AiChatResponse? response;
   String status;
+  final bool allowSingleMuscle;
   Map<String, dynamic> toJson() => {
     'text': text,
     'fromUser': fromUser,
     'status': status,
+    if (allowSingleMuscle) 'allowSingleMuscle': true,
     if (response != null) 'response': response!.toJson(),
   };
 
@@ -173,6 +179,7 @@ class _AiChatPageState extends State<AiChatPage> {
         final text = m['text'] as String;
         final fromUser = m['fromUser'] as bool? ?? false;
         final status = m['status'] as String? ?? 'pending';
+        final allowSingleMuscle = m['allowSingleMuscle'] as bool? ?? false;
         AiChatResponse? response;
         if (m['response'] != null) {
           try {
@@ -185,6 +192,7 @@ class _AiChatPageState extends State<AiChatPage> {
             fromUser: fromUser,
             status: status,
             response: response,
+            allowSingleMuscle: allowSingleMuscle,
           ),
         );
       }
@@ -230,6 +238,7 @@ class _AiChatPageState extends State<AiChatPage> {
               confirmed: true,
               store: planStore,
               profile: profile,
+              allowSingleMuscle: message.allowSingleMuscle,
             );
         if (!mounted) return;
         setState(() => message.status = 'applied');
@@ -280,12 +289,40 @@ class _AiChatPageState extends State<AiChatPage> {
       final current = await planStore.load();
       final history = await _safeLoadHistory();
       final isNew = current == null;
+      final blockAssessment = current == null
+          ? null
+          : const ProgressionEngine().evaluatePlan(
+              current,
+              history: history,
+              profile: profile,
+            );
+      final nextBlock = blockAssessment == null
+          ? 1
+          : (blockAssessment.completedWeeks >= current!.totalWeeks
+                ? current.block + 1
+                : current.block);
+      final nextWeek = blockAssessment == null
+          ? 1
+          : (blockAssessment.completedWeeks >= current!.totalWeeks
+                ? 1
+                : blockAssessment.currentWeek);
       final plan = DemoWorkoutGenerator()
           .generate(profile, history: history)
-          .copyWith(id: current?.id, version: (current?.version ?? 0) + 1);
+          .copyWith(
+            id: current?.id,
+            version: (current?.version ?? 0) + 1,
+            block: nextBlock,
+            week: nextWeek,
+          );
+      final midBlockNote =
+          blockAssessment != null &&
+              blockAssessment.shouldKeepRoutine &&
+              blockAssessment.completedWeeks < current!.totalWeeks
+          ? ' Nota: sigues en la semana ${blockAssessment.currentWeek} del bloque ${current.block}; si no necesitas cambios grandes, conviene sostener la misma rutina para medir progreso real.'
+          : '';
       final response = AiChatResponse(
         reply:
-            'Propuesta de rutina adaptada a tu evaluación. Revisa los días y ejercicios antes de aplicar.',
+            'Propuesta de rutina adaptada a tu evaluación. Revisa los días y ejercicios antes de aplicar.$midBlockNote',
         action: AiWorkoutAction(
           type: isNew
               ? AiActionType.proposeWorkout
@@ -295,6 +332,20 @@ class _AiChatPageState extends State<AiChatPage> {
           expectedPlanId: current?.id,
         ),
       );
+      final issues = WorkoutProposalValidator(ExerciseCatalog.exercises)
+          .validate(
+            response.action,
+            current: current,
+            profile: profile,
+            expectedDays: profile.daysPerWeek,
+          );
+      if (issues.isNotEmpty) {
+        addMessage(
+          'No pude validar la rutina propuesta: ${issues.join(' ')} Tu rutina actual sigue igual.',
+        );
+        await persist();
+        return;
+      }
       if (mounted) {
         setState(
           () => messages.add(_ChatMessage(response.reply, response: response)),
@@ -639,6 +690,16 @@ class _AiChatPageState extends State<AiChatPage> {
                 'Propuesta: versión ${action.expectedVersion} → ${plan.version}',
                 style: const TextStyle(fontWeight: FontWeight.bold),
               ),
+              if (action.type == AiActionType.replaceExercise &&
+                  action.dayNumber != null)
+                Text(
+                  'Sustitución puntual · Día ${action.dayNumber}',
+                  style: TextStyle(
+                    color: colors.primary,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               Text(
                 '${plan.days.length} días de entrenamiento · hasta ${plan.plannedMinutes} min por sesión',
                 style: TextStyle(color: colors.onSurfaceVariant, fontSize: 13),
@@ -881,6 +942,118 @@ class _AiChatPageState extends State<AiChatPage> {
     return buffer.toString();
   }
 
+  bool _isAskingAboutProgression(String text) {
+    final norm = normalized(text);
+    const triggers = [
+      'mi progreso',
+      'como voy',
+      'como vengo',
+      'subir peso',
+      'subir de peso',
+      'subir carga',
+      'subir la carga',
+      'bajar peso',
+      'bajar de peso',
+      'bajar carga',
+      'bajar la carga',
+      'estancad',
+      'estancamiento',
+      'descarga',
+      'cuando cambio mi rutina',
+      'cambiar toda la rutina',
+      'debo cambiar de rutina',
+      'progresion',
+      'como va mi bloque',
+      'mi bloque',
+      'ejercicios omitidos',
+    ];
+    return triggers.any((t) => norm.contains(t));
+  }
+
+  bool _isImperativeRoutineModification(String text) {
+    final norm = normalized(text);
+    const phrases = [
+      'quiero cambiar',
+      'quiero modificar',
+      'cambiame',
+      'modificame',
+      'crea mi rutina',
+      'crear mi rutina',
+      'crea una rutina',
+      'generar rutina',
+      'generame una rutina',
+      'arma mi rutina',
+      'dame una rutina',
+      'dame otra rutina',
+      'hazme una rutina',
+      'modifica mi rutina',
+      'cambia mi rutina',
+      'nueva rutina',
+      'enfocada en',
+      'enfocado en',
+      'enfasis en',
+      'poner mas ',
+      'ponla en entrenar',
+      'dejala en entrenar',
+      'aplicar rutina',
+      'aplicar la rutina',
+    ];
+    return phrases.any((p) => norm.contains(p));
+  }
+
+  String _formatProgressionResponse(
+    WorkoutPlan? activePlan,
+    List<WorkoutSession> history,
+    TrainingProfile? profile,
+  ) {
+    if (activePlan == null) {
+      return history.isEmpty
+          ? 'Aún no tienes una rutina activa ni sesiones registradas. Completá tu evaluación y creá tu rutina para empezar a medir tu progreso.'
+          : 'Tienes ${history.length} sesiones registradas, pero aún no hay una rutina activa para evaluar bloques y cargas.';
+    }
+    if (history.isEmpty) {
+      return 'Tu rutina "${activePlan.name}" está lista (Bloque ${activePlan.block} · Semana 1 de ${activePlan.totalWeeks}). Completá tu primera sesión en Entrenar anotando pesos, repeticiones y esfuerzo para que pueda recomendarte subidas de carga y descansos con datos reales.';
+    }
+    final a = const ProgressionEngine().evaluatePlan(
+      activePlan,
+      history: history,
+      profile: profile,
+    );
+    final b = StringBuffer()
+      ..writeln('**${a.headline}**\n')
+      ..writeln(a.summary)
+      ..writeln()
+      ..writeln(
+        '• **Cumplimiento semanal:** ${(a.weeklyAdherence * 100).round()} % (${a.sessionsLast7Days} sesiones últimos 7 días)',
+      )
+      ..writeln(
+        '• **Bloque / semana:** Bloque ${a.block} · Semana ${a.currentWeek} de ${a.totalWeeks}',
+      );
+    final highlights = a.exerciseRecommendations.values
+        .where(
+          (r) =>
+              r.action == ExerciseProgressionAction.increaseLoad ||
+              r.action == ExerciseProgressionAction.reduceLoad ||
+              r.action == ExerciseProgressionAction.deload ||
+              r.action == ExerciseProgressionAction.substituteOrReview ||
+              r.action == ExerciseProgressionAction.stopAndConsult,
+        )
+        .take(4)
+        .toList();
+    if (highlights.isNotEmpty) {
+      b.writeln('\n**Ajustes por ejercicio:**');
+      for (final r in highlights) {
+        b.writeln('• **${r.exerciseName}:** ${r.badge} — ${r.reason}');
+      }
+    }
+    if (a.shouldKeepRoutine) {
+      b.writeln(
+        '\nNo hace falta cambiar toda tu rutina semanalmente; sostené el bloque y ajustá solo los ejercicios indicados.',
+      );
+    }
+    return b.toString().trim();
+  }
+
   bool _isRoutineChangeRequest(String text) {
     final norm = text.toLowerCase().trim();
     if (norm.isEmpty) return false;
@@ -953,12 +1126,16 @@ class _AiChatPageState extends State<AiChatPage> {
     final hasRoutineWord =
         norm.contains('rutina') ||
         norm.contains('entrenamiento') ||
-        norm.contains('ejercicios') ||
+        norm.contains('ejercicio') ||
         norm.contains('plan') ||
         norm.contains('semana');
     final hasActionWord =
         norm.contains('modific') ||
         norm.contains('cambi') ||
+        norm.contains('sustit') ||
+        norm.contains('reemplaz') ||
+        norm.contains('prioridad') ||
+        norm.contains('prioriz') ||
         norm.contains('actualiz') ||
         norm.contains('ajust') ||
         norm.contains('cre') ||
@@ -1214,6 +1391,28 @@ class _AiChatPageState extends State<AiChatPage> {
     );
   }
 
+  Future<void> _pushModifierResponse(AiChatResponse resp) async {
+    if (!mounted) return;
+    if (resp.action.isProposal) {
+      setState(
+        () => messages.add(
+          _ChatMessage(resp.reply, response: resp, status: 'pending'),
+        ),
+      );
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!scrollController.hasClients) return;
+        scrollController.animateTo(
+          scrollController.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+        );
+      });
+    } else {
+      addMessage(resp.reply);
+    }
+    await persist();
+  }
+
   Future<void> sendMessage([String? suggested]) async {
     final text = (suggested ?? controller.text).trim();
     if (text.isEmpty || working || loading) return;
@@ -1231,8 +1430,18 @@ class _AiChatPageState extends State<AiChatPage> {
             m.status = 'invalid';
           }
         }
+        WorkoutPlan? currentPlan;
+        TrainingProfile? currentProfile;
+        try {
+          currentPlan = await planStore.load();
+          currentProfile = await routineProfile(profileStore);
+        } catch (_) {}
         addMessage(
-          'Pausá el movimiento que provoca dolor. Consultá con un profesional de salud y actualizá las limitaciones de tu evaluación antes de cambiar la rutina.',
+          RoutineChatModifier().buildPainGuidance(
+            text,
+            activePlan: currentPlan,
+            profile: currentProfile,
+          ),
         );
         await persist();
         return;
@@ -1251,6 +1460,7 @@ class _AiChatPageState extends State<AiChatPage> {
         appProfile: appUser,
       );
       final activeWorkout = await planStore.load();
+      final workoutHistory = await _safeLoadHistory();
 
       // 1. Consulta directa sobre datos de perfil o evaluación
       if (_isAskingAboutProfileData(text)) {
@@ -1263,13 +1473,140 @@ class _AiChatPageState extends State<AiChatPage> {
         return;
       }
 
-      final isChangeRequest = _isRoutineChangeRequest(text);
-      final singleMuscleExclusive = _isExclusiveSingleMuscleRequest(text);
       final previousUserTexts = messages
           .take(messages.length - 1)
           .where((m) => m.fromUser)
           .map((m) => m.text)
           .toList();
+
+      // 1b. Intenciones temporales y modificaciones quirúrgicas (Punto 8)
+      final modifier = RoutineChatModifier();
+      final intent = RoutineChatModifier.classifyIntent(
+        text,
+        activePlan: activeWorkout,
+        previousUserTexts: previousUserTexts,
+      );
+
+      if (intent.kind == ChatIntentKind.temporaryTodayTime &&
+          intent.requestedMinutes != null) {
+        if (activeWorkout == null ||
+            !activeWorkout.days.any((d) => d.exercises.isNotEmpty)) {
+          addMessage(
+            'Aún no tienes una rutina activa con ejercicios. Tocá «Crear mi rutina» para armarla primero.',
+          );
+          await persist();
+          return;
+        }
+        await _pushModifierResponse(
+          modifier.buildTodayExpressPlan(
+            activePlan: activeWorkout,
+            availableMinutes: intent.requestedMinutes!,
+            history: workoutHistory,
+          ),
+        );
+        return;
+      }
+
+      if (intent.kind == ChatIntentKind.temporaryMachineBusy) {
+        final trainerAlts =
+            await TrainerAlternativesService.loadTrainerApprovedMap();
+        await _pushModifierResponse(
+          modifier.buildMachineBusyGuidance(
+            text: text,
+            activePlan: activeWorkout,
+            profile: training,
+            history: workoutHistory,
+            trainerAlternatives: trainerAlts,
+          ),
+        );
+        return;
+      }
+
+      if (intent.kind == ChatIntentKind.temporaryWeekDays &&
+          intent.requestedDays != null &&
+          activeWorkout != null &&
+          training != null) {
+        await _pushModifierResponse(
+          modifier.buildTemporaryWeekPlan(
+            activePlan: activeWorkout,
+            profile: training,
+            availableDays: intent.requestedDays!,
+            history: workoutHistory,
+            asProposal: false,
+          ),
+        );
+        return;
+      }
+
+      if (intent.kind == ChatIntentKind.applyTemporaryWeekDays &&
+          intent.requestedDays != null &&
+          activeWorkout != null &&
+          training != null) {
+        await _pushModifierResponse(
+          modifier.buildTemporaryWeekPlan(
+            activePlan: activeWorkout,
+            profile: training,
+            availableDays: intent.requestedDays!,
+            history: workoutHistory,
+            asProposal: true,
+          ),
+        );
+        return;
+      }
+
+      // 1c. Consulta directa sobre progresión, cargas, descarga o cambio de bloque
+      if (_isAskingAboutProgression(text) &&
+          !_isImperativeRoutineModification(text)) {
+        addMessage(
+          _formatProgressionResponse(activeWorkout, workoutHistory, training),
+        );
+        await persist();
+        return;
+      }
+
+      if (activeWorkout != null && training != null) {
+        if (intent.kind == ChatIntentKind.permanentReplaceExercise) {
+          final trainerAlts =
+              await TrainerAlternativesService.loadTrainerApprovedMap();
+          await _pushModifierResponse(
+            modifier.replaceSingleExercise(
+              text: intent.targetQuery ?? text,
+              activePlan: activeWorkout,
+              profile: training,
+              dayNumber: intent.dayNumber,
+              replacementQuery: intent.replacementQuery,
+              trainerAlternatives: trainerAlts,
+            ),
+          );
+          return;
+        }
+        if (intent.kind == ChatIntentKind.permanentReplaceMuscleGroup) {
+          final trainerAlts =
+              await TrainerAlternativesService.loadTrainerApprovedMap();
+          await _pushModifierResponse(
+            modifier.replaceMuscleGroupExercises(
+              muscles: intent.muscles,
+              activePlan: activeWorkout,
+              profile: training,
+              trainerAlternatives: trainerAlts,
+            ),
+          );
+          return;
+        }
+        if (intent.kind == ChatIntentKind.permanentBoostPriority) {
+          await _pushModifierResponse(
+            modifier.boostMusclePriority(
+              muscles: intent.muscles,
+              activePlan: activeWorkout,
+              profile: training,
+            ),
+          );
+          return;
+        }
+      }
+
+      final isChangeRequest = _isRoutineChangeRequest(text);
+      final singleMuscleExclusive = _isExclusiveSingleMuscleRequest(text);
       final focusMuscles = _extractRequestedFocus(text, previousUserTexts);
 
       final history = messages
@@ -1300,11 +1637,17 @@ class _AiChatPageState extends State<AiChatPage> {
         await localProposal();
         return;
       }
+      final progressSummary = const ProgressionEngine().buildAiProgressSummary(
+        plan: activeWorkout,
+        history: workoutHistory,
+        profile: training,
+      );
       var reply = await aiChatService.reply(
         message: text,
         history: history,
         trainingProfile: userContext.toMergedMap(),
         activeWorkout: activeWorkout?.toJson(),
+        progressSummary: progressSummary,
       );
       final hasPlan = _hasRoutineProposalContent(reply.reply);
       final looksLikePlan =
@@ -1356,6 +1699,7 @@ class _AiChatPageState extends State<AiChatPage> {
                 reply.action,
                 current: activeWorkout,
                 profile: training,
+                allowSingleMuscle: singleMuscleExclusive,
               )
             : [];
         if (issues.isNotEmpty) {
@@ -1365,7 +1709,12 @@ class _AiChatPageState extends State<AiChatPage> {
         }
         setState(
           () => messages.add(
-            _ChatMessage(reply.reply, response: reply, status: 'pending'),
+            _ChatMessage(
+              reply.reply,
+              response: reply,
+              status: 'pending',
+              allowSingleMuscle: singleMuscleExclusive,
+            ),
           ),
         );
 

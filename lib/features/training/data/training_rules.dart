@@ -199,7 +199,11 @@ bool allowedExercise(WorkoutExercise e, TrainingProfile profile) {
 class WorkoutPlanValidator {
   WorkoutPlanValidator(this.catalog);
   final List<WorkoutExercise> catalog;
-  List<PlanIssue> validate(WorkoutPlan plan, {TrainingProfile? profile}) {
+  List<PlanIssue> validate(
+    WorkoutPlan plan, {
+    TrainingProfile? profile,
+    int? expectedDays,
+  }) {
     final issues = <PlanIssue>[];
     void issue(String code, String path, String message) =>
         issues.add(PlanIssue(code, path, message));
@@ -226,9 +230,29 @@ class WorkoutPlanValidator {
       if (day.exercises.isEmpty) {
         issue('empty', path, 'Añade al menos un ejercicio.');
       }
+      if (day.recommendedRecoveryHours != null &&
+          (day.recommendedRecoveryHours! < 12 ||
+              day.recommendedRecoveryHours! > 168)) {
+        issue(
+          'recovery',
+          path,
+          'El tiempo de recuperación debe estar entre 12 y 168 horas.',
+        );
+      }
       final ids = <String>{};
       for (final e in day.exercises) {
         final location = '$path / ${e.name}';
+        if (ExerciseCatalog.isExcluded(
+          id: e.id,
+          catalogId: e.catalogId,
+          name: e.name,
+        )) {
+          issue(
+            'excluded',
+            location,
+            'El ejercicio fue retirado del catálogo oficial.',
+          );
+        }
         final canonical = known[e.stableId];
         if (canonical == null) {
           issue(
@@ -285,14 +309,27 @@ class WorkoutPlanValidator {
                   profile.minutesPerSession) {
         issue('duration', path, 'La sesión supera el tiempo disponible.');
       }
-      if (profile != null &&
-          normalized(profile.experience).contains('princip') &&
-          day.exercises.fold<int>(0, (s, e) => s + e.sets) > 12) {
+      final dayTotalSets = day.exercises.fold<int>(0, (s, e) => s + e.sets);
+      final expNorm = profile == null ? '' : normalized(profile.experience);
+      if (profile != null && expNorm.contains('princip') && dayTotalSets > 12) {
         issue('volume', path, 'El volumen inicial supera 12 series.');
+      } else if (profile != null &&
+          expNorm.contains('inter') &&
+          dayTotalSets > 24) {
+        issue('volume', path, 'El volumen diario supera 24 series.');
+      } else if (dayTotalSets > 28) {
+        issue('volume', path, 'El volumen diario supera 28 series.');
       }
     }
     if (profile != null && plan.days.length > profile.daysPerWeek) {
       issue('frequency', 'plan', 'La frecuencia supera tus días disponibles.');
+    }
+    if (expectedDays != null && plan.days.length != expectedDays) {
+      issue(
+        'frequency',
+        'plan',
+        'La rutina tiene ${plan.days.length} días y se solicitaron $expectedDays.',
+      );
     }
     return issues;
   }

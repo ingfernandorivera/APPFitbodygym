@@ -2406,9 +2406,11 @@ abstract final class ExerciseCatalog {
     ),
   ];
 
-  static WorkoutExercise byId(String id) =>
-      exercises.firstWhere(
-        (exercise) => exercise.id == id || exercise.catalogId == id || exercise.alternativeIds.contains(id),
-        orElse: () => exercises.first,
-      );
+  static WorkoutExercise byId(String id) => exercises.firstWhere(
+    (exercise) => exercise.id == id || exercise.catalogId == id,
+    orElse: () => exercises.firstWhere(
+      (exercise) => exercise.alternativeIds.contains(id),
+      orElse: () => exercises.first,
+    ),
+  );
 }

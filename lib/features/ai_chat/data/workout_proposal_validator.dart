@@ -2,6 +2,7 @@ import 'dart:convert';
 import '../../assessment/models/training_profile.dart';
 import '../../training/data/training_rules.dart';
 import '../../training/data/workout_plan_store.dart';
+import '../../training/data/workout_quality_validator.dart';
 import '../../training/models/workout_plan.dart';
 import '../models/ai_chat_response.dart';
 
@@ -12,6 +13,8 @@ class WorkoutProposalValidator {
     AiWorkoutAction action, {
     WorkoutPlan? current,
     TrainingProfile? profile,
+    int? expectedDays,
+    bool allowSingleMuscle = false,
   }) {
     if (!action.isProposal || action.plan == null) {
       return [
@@ -22,9 +25,18 @@ class WorkoutProposalValidator {
         ),
       ];
     }
-    final issues = WorkoutPlanValidator(
-      catalog,
-    ).validate(action.plan!, profile: profile);
+    final issues = List<PlanIssue>.of(
+      WorkoutQualityValidator(catalog)
+          .evaluate(
+            action.plan!,
+            profile: profile,
+            expectedDays: expectedDays,
+            allowSingleMuscle: allowSingleMuscle,
+            checkWholePlanDistribution:
+                action.type != AiActionType.replaceExercise,
+          )
+          .issues,
+    );
     if (action.expectedVersion != (current?.version ?? 0) ||
         current != null && action.expectedPlanId != current.id) {
       issues.add(
@@ -121,10 +133,18 @@ class WorkoutProposalValidator {
     required bool confirmed,
     required WorkoutPlanStore store,
     TrainingProfile? profile,
+    int? expectedDays,
+    bool allowSingleMuscle = false,
   }) async {
     if (!confirmed) throw StateError('Confirma la propuesta antes de aplicar.');
     final current = await store.load();
-    final issues = validate(action, current: current, profile: profile);
+    final issues = validate(
+      action,
+      current: current,
+      profile: profile,
+      expectedDays: expectedDays,
+      allowSingleMuscle: allowSingleMuscle,
+    );
     if (issues.isNotEmpty) throw StateError(issues.join('\n'));
     return store.save(
       action.plan!,

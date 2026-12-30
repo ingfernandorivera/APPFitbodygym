@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../data/exercise_catalog_repository.dart';
+import '../data/progression_engine.dart';
 import '../data/training_rules.dart';
 import '../data/workout_history_store.dart';
 import '../data/workout_plan_store.dart';
@@ -312,6 +313,8 @@ class _TrainingPageState extends State<TrainingPage> {
     required bool isCompleted,
     required bool isCurrentDay,
     WorkoutSession? session,
+    bool deloadActive = false,
+    double? rollingAdherence,
   }) {
     final durationMin =
         day.estimatedMinutes ?? const WorkoutDurationEstimator().minutes(day);
@@ -358,6 +361,8 @@ class _TrainingPageState extends State<TrainingPage> {
               planVersion: plan.version,
               storageUserId: store.storage.userId,
               historyStore: historyStore,
+              deloadActive: deloadActive,
+              rollingAdherence: rollingAdherence,
             ),
           ),
         );
@@ -420,12 +425,16 @@ class _TrainingPageState extends State<TrainingPage> {
                       color: Color(0xFF2ECC71),
                     ),
                     const SizedBox(width: 5),
-                    Text(
-                      'Terminada esta semana · ${_formatCompletion(session.completedAt)}',
-                      style: const TextStyle(
-                        color: Color(0xFF2ECC71),
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
+                    Flexible(
+                      child: Text(
+                        'Terminada esta semana · ${_formatCompletion(session.completedAt)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Color(0xFF2ECC71),
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
                   ],
@@ -606,8 +615,11 @@ class _TrainingPageState extends State<TrainingPage> {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
             children: [
               // Encabezado tipo Smart Fit (Screenshot 1)
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                runSpacing: 8,
                 children: [
                   const Text(
                     'Rutinas',
@@ -617,35 +629,31 @@ class _TrainingPageState extends State<TrainingPage> {
                       color: Colors.white,
                     ),
                   ),
-                  Row(
-                    children: [
-                      OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.white,
-                          side: const BorderSide(color: Color(0xFF33333A)),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
-                          ),
-                        ),
-                        onPressed: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => ExerciseLibraryPage(
-                              repository: widget.repository,
-                            ),
-                          ),
-                        ),
-                        icon: const Icon(Icons.menu_book_outlined, size: 16),
-                        label: const Text(
-                          'Biblioteca',
-                          style: TextStyle(fontSize: 13),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      side: const BorderSide(color: Color(0xFF33333A)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                    ),
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => ExerciseLibraryPage(
+                          repository: widget.repository,
                         ),
                       ),
-                    ],
+                    ),
+                    icon: const Icon(Icons.menu_book_outlined, size: 16),
+                    label: const Text(
+                      'Biblioteca',
+                      style: TextStyle(fontSize: 13),
+                    ),
                   ),
                 ],
               ),
@@ -891,6 +899,10 @@ class _TrainingPageState extends State<TrainingPage> {
                           plan.totalWeeks,
                         )
                       : (completedCycles + 1).clamp(1, plan.totalWeeks);
+                  final progression = const ProgressionEngine().evaluatePlan(
+                    plan,
+                    history: relevantHistory,
+                  );
 
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -911,8 +923,11 @@ class _TrainingPageState extends State<TrainingPage> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              alignment: WrapAlignment.spaceBetween,
                               children: [
                                 Container(
                                   padding: const EdgeInsets.symmetric(
@@ -931,6 +946,7 @@ class _TrainingPageState extends State<TrainingPage> {
                                     ),
                                   ),
                                   child: Row(
+                                    mainAxisSize: MainAxisSize.min,
                                     children: [
                                       const Icon(
                                         Icons.calendar_today_rounded,
@@ -1080,11 +1096,44 @@ class _TrainingPageState extends State<TrainingPage> {
                               ),
                             ] else ...[
                               Text(
-                                'Completa las rutinas programadas para avanzar en tu plan de ${plan.totalWeeks} semanas.',
+                                'Bloque ${plan.block} · ${progression.summary}',
                                 style: const TextStyle(
                                   color: AppColors.textMuted,
                                   fontSize: 12,
                                 ),
+                              ),
+                            ],
+                            if ((isPlanFullyCompleted || isWeekCompleted) &&
+                                (progression.needsProfessionalReview ||
+                                    progression.needsDeload)) ...[
+                              const SizedBox(height: 10),
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Icon(
+                                    progression.needsProfessionalReview
+                                        ? Icons.warning_amber_rounded
+                                        : Icons.battery_charging_full_rounded,
+                                    size: 16,
+                                    color: progression.needsProfessionalReview
+                                        ? Colors.orangeAccent
+                                        : Colors.amberAccent,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      progression.summary,
+                                      style: TextStyle(
+                                        color: progression
+                                                .needsProfessionalReview
+                                            ? Colors.orangeAccent
+                                            : Colors.amberAccent,
+                                        fontSize: 12,
+                                        height: 1.3,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ],
                           ],
@@ -1099,6 +1148,10 @@ class _TrainingPageState extends State<TrainingPage> {
                             day: day,
                             isCompleted: false,
                             isCurrentDay: day.dayNumber == nextActiveDayNumber,
+                            deloadActive: progression.needsDeload,
+                            rollingAdherence: progression.adherenceGateActive
+                                ? progression.rollingAdherence
+                                : null,
                           );
                         }),
                       ],
@@ -1114,12 +1167,15 @@ class _TrainingPageState extends State<TrainingPage> {
                               color: Color(0xFF2ECC71),
                             ),
                             const SizedBox(width: 6),
-                            Text(
-                              'Completadas esta semana (${completedDays.length})',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 14,
-                                fontWeight: FontWeight.bold,
+                            Flexible(
+                              child: Text(
+                                'Completadas esta semana (${completedDays.length})',
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
                             ),
                           ],
@@ -1132,6 +1188,10 @@ class _TrainingPageState extends State<TrainingPage> {
                             isCompleted: true,
                             isCurrentDay: false,
                             session: completedDaysThisWeek[day.dayNumber],
+                            deloadActive: progression.needsDeload,
+                            rollingAdherence: progression.adherenceGateActive
+                                ? progression.rollingAdherence
+                                : null,
                           );
                         }),
                       ],
