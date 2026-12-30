@@ -1,22 +1,23 @@
 -- FitBodyGym App - Sincronización limpia e idempotente de public.exercise_catalog
 -- Proyecto Supabase ID: iqlxotcjmvixnisetpiy
--- Bucket público: exercise-videos (90 videos verificados HTTP 200; 100 % del catálogo oficial activo)
--- 6 ejercicios retirados (#009, #023, #078, #092, #094, #095) quedan con is_active = false.
+-- Bucket público: exercise-videos (100 videos verificados HTTP 200: 90 oficiales + 10 complementarios del gimnasio)
+-- 9 ejercicios retirados (#009, #023, #078, #092, #094, #095, chest_press_machine, shoulder_press_machine, t_bar_row)
+-- y los 11 ejercicios reservados solo para casa quedan con is_active = false.
 --
 -- Seguro y no destructivo:
---   1. Desactiva (is_active = false) las filas antiguas/duplicadas y los 6 retirados sin usar DELETE,
+--   1. Desactiva (is_active = false) registros previos, duplicados y retirados sin usar DELETE,
 --      para respetar las llaves foráneas (ON DELETE RESTRICT) de workout_exercises.
---   2. Inserta o actualiza los 90 ejercicios oficiales activos con sus nombres, equipment y videos exactos.
+--   2. Inserta o actualiza los 100 ejercicios del gimnasio con sus nombres, equipment y videos exactos.
 --   3. No usa las columnas slug ni metadata (no existen en el esquema actual en producción).
 --
 -- Ejecutar en: https://supabase.com/dashboard/project/iqlxotcjmvixnisetpiy/sql/new
 
 BEGIN;
 
--- 1. Desactivar registros previos, duplicados fantasma y ejercicios retirados (la app filtra is_active = true)
+-- 1. Desactivar registros previos, duplicados fantasma, retirados y ejercicios solo-casa
 UPDATE public.exercise_catalog SET is_active = false;
 
--- 2. Insertar / reactivar los 90 ejercicios oficiales activos con video verificado (HTTP 200)
+-- 2. Insertar / reactivar los 100 ejercicios activos del gimnasio con video verificado (HTTP 200)
 INSERT INTO public.exercise_catalog (name, muscle_group, equipment, instructions, media_url, media_type, is_active)
 VALUES
   -- ex_001_bench_press_barbell
@@ -916,6 +917,106 @@ VALUES
     'barbell',
     'Banco a 30–45 grados, manos apenas más estrechas que hombros. Fase alta con barra sobre hombros; fase baja hacia la parte alta del pecho, codos próximos al torso y muñecas alineadas.',
     'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/096_press_inclinado_agarre_cerrado.mp4',
+    'video',
+    true
+  ),
+  -- bicep_curl_barbell
+  (
+    'Curl con barra',
+    'Bíceps',
+    'barbell',
+    'De pie, flexiona los codos subiendo la barra sin mover los codos hacia atrás.',
+    'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/bicep_curl_barbell.mp4',
+    'video',
+    true
+  ),
+  -- decline_dumbbell_press
+  (
+    'Press declinado con mancuernas',
+    'Pecho',
+    'dumbbell',
+    'En banco declinado, empuja las mancuernas controlando la bajada.',
+    'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/decline_dumbbell_press.mp4',
+    'video',
+    true
+  ),
+  -- dumbbell_pullover
+  (
+    'Pull-over con mancuerna',
+    'Espalda',
+    'dumbbell',
+    'Tumbado en banco plano, baja la mancuerna detrás de la cabeza en arco amplio sintiendo los dorsales.',
+    'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/dumbbell_pullover.mp4',
+    'video',
+    true
+  ),
+  -- dumbbell_row
+  (
+    'Remo con mancuerna',
+    'Espalda',
+    'dumbbell',
+    'Apoya una mano en el banco, mantén la espalda neutra y sube el codo hacia la cadera.',
+    'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/dumbbell_row.mp4',
+    'video',
+    true
+  ),
+  -- goblet_squat
+  (
+    'Sentadilla goblet',
+    'Piernas',
+    'dumbbell',
+    'Sujeta la mancuerna al pecho, baja con torso erguido y rodillas hacia fuera.',
+    'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/goblet_squat.mp4',
+    'video',
+    true
+  ),
+  -- incline_bench_dumbbell_row
+  (
+    'Remo con mancuernas en banco inclinado',
+    'Espalda',
+    'dumbbell',
+    'Apoya el pecho en banco a 30-45 grados y jala las mancuernas hacia la cadera con soporte lumbar total.',
+    'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/incline_bench_dumbbell_row.mp4',
+    'video',
+    true
+  ),
+  -- leg_curl
+  (
+    'Curl femoral',
+    'Isquiotibiales',
+    'machine',
+    'Ajusta el rodillo sobre los tobillos y flexiona las rodillas de forma controlada.',
+    'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/leg_curl.mp4',
+    'video',
+    true
+  ),
+  -- low_pulley_row
+  (
+    'Remo en polea baja',
+    'Espalda',
+    'machine',
+    'Siéntate con torso erguido y lleva el maneral hacia el ombligo retrayendo las escápulas.',
+    'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/low_pulley_row.mp4',
+    'video',
+    true
+  ),
+  -- parallel_dips
+  (
+    'Fondos en paralelas',
+    'Pecho y tríceps',
+    'bodyweight',
+    'Suspéndete con brazos rectos, desciende inclinando el torso y empuja hasta extender brazos.',
+    'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/parallel_dips.mp4',
+    'video',
+    true
+  ),
+  -- tricep_extension_dumbbell
+  (
+    'Extensión de tríceps con mancuerna',
+    'Tríceps',
+    'dumbbell',
+    'Sentado, sostén la mancuerna detrás de la cabeza y extiende codos verticalmente.',
+    'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/tricep_extension_dumbbell.mp4',
     'video',
     true
   )

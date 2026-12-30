@@ -186,7 +186,6 @@ class SplitPlanner {
     'military_press',
     'bench_press_barbell',
     'incline_barbell_press',
-    't_bar_row',
   };
 
   static const _gentleCardioIds = {
@@ -200,7 +199,6 @@ class SplitPlanner {
     // Pecho
     'bench_press_barbell': 'flat_chest_press',
     'dumbbell_press': 'flat_chest_press',
-    'chest_press_machine': 'flat_chest_press',
     'standing_cable_chest_press': 'flat_chest_press',
     'decline_dumbbell_press': 'flat_chest_press',
     'wall_pushup': 'flat_chest_press',
@@ -232,7 +230,6 @@ class SplitPlanner {
     'barbell_row': 'free_row',
     'dumbbell_row': 'free_row',
     'incline_bench_dumbbell_row': 'free_row',
-    't_bar_row': 'free_row',
     'inverted_row_smith': 'free_row',
     'cable_straight_arm_pullover': 'lat_pullover',
     'dumbbell_pullover': 'lat_pullover',
@@ -244,7 +241,6 @@ class SplitPlanner {
     'military_press': 'overhead_press',
     'military_press_smith': 'overhead_press',
     'dumbbell_shoulder_press': 'overhead_press',
-    'shoulder_press_machine': 'overhead_press',
     'lateral_raise': 'lateral_raise',
     'cable_lateral_raise': 'lateral_raise',
     'cable_front_raise': 'front_raise',

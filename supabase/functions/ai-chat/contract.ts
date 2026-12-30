@@ -17,6 +17,9 @@ const EXCLUDED_IDS = new Set([
   "ex_094_hyperextension_isometric_hold",
   "assisted_scapular_depression",
   "ex_095_assisted_scapular_depression",
+  "chest_press_machine",
+  "shoulder_press_machine",
+  "t_bar_row",
 ]);
 
 const EXCLUDED_NAMES = new Set([
@@ -26,6 +29,23 @@ const EXCLUDED_NAMES = new Set([
   "buenosdiasconbarra",
   "isometricodetroncoenbancodehiperextension",
   "descensoescapularasistido",
+  "pressdepechoenmaquina",
+  "pressdehombrosenmaquina",
+  "remoenbarrat",
+]);
+
+const HOME_ONLY_IDS = new Set([
+  "calf_raise",
+  "glute_bridge",
+  "wall_pushup",
+  "bird_dog",
+  "dead_bug",
+  "march_in_place",
+  "elevated_push_ups",
+  "diamond_push_ups",
+  "pull_ups",
+  "superman_extension",
+  "plank_hold",
 ]);
 
 const normalizeCompact = (value: unknown): string => normalize(value).replace(/[^a-z0-9]/g, "");
@@ -111,6 +131,9 @@ const isExerciseAllowed = (canonical: ObjectValue, profile: ObjectValue): boolea
   if (hasNegatedPreference(preferences, "maquinas?") && canonical.equipment === "machine") return false;
   if (hasNegatedPreference(preferences, "barras?") && canonical.equipment === "barbell") return false;
   if (hasNegatedPreference(preferences, "poleas?|cables?") && canonical.equipment === "cable") return false;
+
+  const bodyweightOnly = equipment.includes("sin equipo") || equipment.includes("peso corporal");
+  if (!home && !bodyweightOnly && HOME_ONLY_IDS.has(String(canonical.id ?? ""))) return false;
 
   if (canonical.equipment !== "bodyweight") {
     if (equipment.includes("sin equipo") || equipment.includes("peso corporal")) return false;

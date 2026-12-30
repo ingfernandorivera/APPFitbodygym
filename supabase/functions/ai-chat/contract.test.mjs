@@ -185,18 +185,63 @@ export async function runContractTests(
     'Rechaza máquina en casa',
   );
 
-  // Punto 6: ejercicios más allá del índice 100 deben ser aceptados
-  for (const tailId of ['glute_bridge', 'plank_hold', 'dumbbell_row', 'calf_raise']) {
+  // Punto 6: ejercicios de gimnasio más allá del índice 100 deben ser aceptados
+  for (const tailId of [
+    'bicep_curl_barbell',
+    'tricep_extension_dumbbell',
+    'incline_bench_dumbbell_row',
+    'low_pulley_row',
+    'dumbbell_pullover',
+    'parallel_dips',
+  ]) {
     const tailAction = structuredClone(action);
     tailAction.payload.plan.days[0].exercises[0].id = tailId;
     testAssert(
       check(tailAction).type,
       'propose_workout',
-      `Acepta ejercicio después del índice 100: ${tailId}`,
+      `Acepta ejercicio de gimnasio después del índice 100: ${tailId}`,
     );
   }
 
-  // Punto 6: los 6 ejercicios retirados por el gimnasio se rechazan siempre
+  // Los de casa están bloqueados en Gimnasio, pero permitidos en Casa / Sin equipo
+  const gymProfile = {
+    daysPerWeek: 2,
+    minutesPerSession: 30,
+    trainingLocation: 'Gimnasio',
+    equipment: 'Gimnasio completo',
+  };
+  for (const homeId of ['wall_pushup', 'plank_hold', 'pull_ups']) {
+    const homeAction = structuredClone(action);
+    homeAction.payload.plan.days[0].exercises[0].id = homeId;
+    testAssert(
+      check(homeAction, gymProfile).type,
+      'answer',
+      `Rechaza ejercicio de casa en Gimnasio: ${homeId}`,
+    );
+  }
+  const dipsAction = structuredClone(action);
+  dipsAction.payload.plan.days[0].exercises[0].id = 'parallel_dips';
+  testAssert(
+    check(dipsAction, gymProfile).type,
+    'propose_workout',
+    'Acepta Fondos en paralelas en Gimnasio',
+  );
+  for (const homeId of ['glute_bridge', 'plank_hold', 'calf_raise']) {
+    const homeAction = structuredClone(action);
+    homeAction.payload.plan.days[0].exercises[0].id = homeId;
+    testAssert(
+      check(homeAction, {
+        daysPerWeek: 2,
+        minutesPerSession: 30,
+        trainingLocation: 'Casa',
+        equipment: 'Sin equipo',
+      }).type,
+      'propose_workout',
+      `Acepta ejercicio de casa en modo Casa/Sin equipo: ${homeId}`,
+    );
+  }
+
+  // Punto 6: los 9 ejercicios retirados por el gimnasio se rechazan siempre
   for (const excludedId of [
     'incline_chest_machine_unilateral',
     'ex_009_incline_chest_machine_unilateral',
@@ -210,6 +255,9 @@ export async function runContractTests(
     'ex_094_hyperextension_isometric_hold',
     'assisted_scapular_depression',
     'ex_095_assisted_scapular_depression',
+    'chest_press_machine',
+    'shoulder_press_machine',
+    't_bar_row',
   ]) {
     const bad = structuredClone(action);
     bad.payload.plan.days[0].exercises[0].id = excludedId;

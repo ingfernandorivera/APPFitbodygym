@@ -7,7 +7,7 @@ void main() {
   group('Catálogo Oficial Activo de 90 Ejercicios de Fit Body Gym', () {
     test('contiene los 90 ejercicios oficiales activos (sin los 6 retirados) más complementarios', () {
       const excludedNumbers = {9, 23, 78, 92, 94, 95};
-      expect(ExerciseCatalog.exercises.length, 114);
+      expect(ExerciseCatalog.exercises.length, 111);
 
       for (int i = 1; i <= 96; i++) {
         final prefix = 'ex_${i.toString().padLeft(3, '0')}_';
@@ -22,9 +22,9 @@ void main() {
       }
     });
 
-    test('los 90 ejercicios oficiales con videos en Supabase Storage tienen mediaUrl público único', () {
+    test('los 100 ejercicios del gimnasio (90 oficiales + 10 complementarios) tienen mediaUrl público único', () {
       final exercisesWithVideo = ExerciseCatalog.exercises.where((e) => e.mediaStatus == 'video').toList();
-      expect(exercisesWithVideo.length, 90);
+      expect(exercisesWithVideo.length, 100);
 
       final mediaUrls = <String>[];
       for (final e in exercisesWithVideo) {

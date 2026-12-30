@@ -24,6 +24,9 @@ void main() {
     'Buenos días con barra',
     'Isométrico de tronco en banco de hiperextensión',
     'Descenso escapular asistido',
+    'Press de pecho en máquina',
+    'Press de hombros en máquina',
+    'Remo en barra T',
   ];
 
   const excludedIds = [
@@ -39,6 +42,9 @@ void main() {
     'ex_094_hyperextension_isometric_hold',
     'assisted_scapular_depression',
     'ex_095_assisted_scapular_depression',
+    'chest_press_machine',
+    'shoulder_press_machine',
+    't_bar_row',
   ];
 
   TrainingProfile makeProfile({
@@ -65,7 +71,7 @@ void main() {
   );
 
   group('Punto 6 · Integridad del catálogo oficial y exclusiones', () {
-    test('ninguno de los 6 ejercicios retirados existe en catálogo, catalog.json, planes ni allowedExercise', () {
+    test('ninguno de los 9 ejercicios retirados existe en catálogo, catalog.json, planes ni allowedExercise', () {
       for (final e in ExerciseCatalog.exercises) {
         expect(excludedIds, isNot(contains(e.id)));
         expect(excludedIds, isNot(contains(e.stableId)));
@@ -95,7 +101,7 @@ void main() {
                     .readAsStringSync(),
               )
               as List<dynamic>;
-      expect(jsonList.length, 114);
+      expect(jsonList.length, 111);
       expect(jsonList.length, ExerciseCatalog.exercises.length);
       final officialCount = jsonList
           .where(
@@ -107,7 +113,7 @@ void main() {
           .where((row) => (row as Map<String, dynamic>)['mediaStatus'] == 'video')
           .length;
       expect(officialCount, 90);
-      expect(videoCount, 90);
+      expect(videoCount, 100);
 
       for (final raw in jsonList) {
         final row = raw as Map<String, dynamic>;
@@ -161,7 +167,7 @@ void main() {
       expect(enrichedCount, greaterThanOrEqualTo(35));
     });
 
-    test('ExerciseCatalogRepository filtra los 6 excluidos aunque vengan de Supabase', () async {
+    test('ExerciseCatalogRepository filtra los 9 excluidos aunque vengan de Supabase', () async {
       final repo = ExerciseCatalogRepository(
         fetchRows: () async => [
           {
@@ -194,14 +200,14 @@ void main() {
       );
       final result = await repo.loadResult();
       expect(result.source, CatalogSource.remote);
-      expect(result.exercises.length, 114);
+      expect(result.exercises.length, 111);
       for (final e in result.exercises) {
         expect(excludedIds, isNot(contains(e.id)));
         expect(excludedNames, isNot(contains(e.name)));
       }
     });
 
-    testWidgets('ExerciseLibraryPage oculta los 6 ejercicios excluidos incluso con búsqueda exacta', (
+    testWidgets('ExerciseLibraryPage oculta los 9 ejercicios excluidos y los de casa, pero mantiene Fondos en paralelas', (
       tester,
     ) async {
       await tester.pumpWidget(
@@ -214,32 +220,138 @@ void main() {
 
       await tester.enterText(find.byType(SearchBar), 'Buenos días');
       await tester.pumpAndSettle();
-      expect(find.text('Buenos días con barra'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(ExpansionTile),
+          matching: find.text('Buenos días con barra'),
+        ),
+        findsNothing,
+      );
 
       await tester.enterText(find.byType(SearchBar), 'Woodchop');
       await tester.pumpAndSettle();
-      expect(find.text('Woodchop alto a bajo'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(ExpansionTile),
+          matching: find.text('Woodchop alto a bajo'),
+        ),
+        findsNothing,
+      );
 
       await tester.enterText(find.byType(SearchBar), 'inclinado unilateral');
       await tester.pumpAndSettle();
-      expect(find.text('Press inclinado unilateral en máquina'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(ExpansionTile),
+          matching: find.text('Press inclinado unilateral en máquina'),
+        ),
+        findsNothing,
+      );
+
+      await tester.enterText(find.byType(SearchBar), 'Press de pecho en máquina');
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(ExpansionTile),
+          matching: find.text('Press de pecho en máquina'),
+        ),
+        findsNothing,
+      );
+
+      await tester.enterText(find.byType(SearchBar), 'Press de hombros en máquina');
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(ExpansionTile),
+          matching: find.text('Press de hombros en máquina'),
+        ),
+        findsNothing,
+      );
+
+      await tester.enterText(find.byType(SearchBar), 'barra T');
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(ExpansionTile),
+          matching: find.text('Remo en barra T'),
+        ),
+        findsNothing,
+      );
+
+      await tester.enterText(find.byType(SearchBar), 'Flexiones en pared');
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(ExpansionTile),
+          matching: find.text('Flexiones en pared'),
+        ),
+        findsNothing,
+      );
+
+      await tester.enterText(find.byType(SearchBar), 'Bird dog');
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(ExpansionTile),
+          matching: find.text('Bird dog'),
+        ),
+        findsNothing,
+      );
+
+      await tester.enterText(find.byType(SearchBar), 'Planchas abdominales');
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(ExpansionTile),
+          matching: find.text('Planchas abdominales'),
+        ),
+        findsNothing,
+      );
+
+      await tester.enterText(find.byType(SearchBar), 'Fondos en paralelas');
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(ExpansionTile),
+          matching: find.text('Fondos en paralelas'),
+        ),
+        findsOneWidget,
+      );
     });
 
-    test('los 90 ejercicios oficiales tienen archivo de miniatura .jpg local', () {
-      final official = ExerciseCatalog.exercises
-          .where((e) => e.catalogId?.startsWith('ex_') == true)
+    test('allowedExercise bloquea los 11 de casa en Gimnasio, permite Fondos en paralelas y conserva Casa', () {
+      final gymProfile = makeProfile(location: 'Gimnasio', equipment: 'Gimnasio completo');
+      final homeProfile = makeProfile(location: 'Casa', equipment: 'Sin equipo');
+
+      expect(ExerciseCatalog.homeOnlyIds.length, 11);
+      for (final id in ExerciseCatalog.homeOnlyIds) {
+        final ex = ExerciseCatalog.byId(id);
+        expect(allowedExercise(ex, gymProfile), isFalse, reason: '$id no debe salir en Gimnasio');
+        expect(allowedExercise(ex, homeProfile), isTrue, reason: '$id debe seguir disponible en Casa');
+      }
+
+      final dips = ExerciseCatalog.byId('parallel_dips');
+      expect(allowedExercise(dips, gymProfile), isTrue);
+      expect(allowedExercise(dips, homeProfile), isTrue);
+    });
+
+    test('los 100 ejercicios del gimnasio tienen video y archivo de miniatura .jpg local', () {
+      final gymExercises = ExerciseCatalog.exercises
+          .where((e) => !ExerciseCatalog.isHomeOnly(id: e.id))
           .toList();
-      expect(official.length, 90);
-      for (final e in official) {
-        expect(e.mediaStatus, 'video', reason: '${e.catalogId} sin video');
-        expect(e.mediaUrl, isNotEmpty, reason: '${e.catalogId} sin mediaUrl');
+      expect(gymExercises.length, 100);
+      final urls = <String>{};
+      for (final e in gymExercises) {
+        expect(e.mediaStatus, 'video', reason: '${e.id} sin video');
+        expect(e.mediaUrl, isNotEmpty, reason: '${e.id} sin mediaUrl');
+        expect(urls.add(e.mediaUrl!), isTrue, reason: 'URL duplicada en ${e.id}');
         final asset = ExerciseLibraryPage.thumbnailAssetFor(e);
-        expect(asset, isNotNull, reason: '${e.catalogId} sin nombre de miniatura');
+        expect(asset, isNotNull, reason: '${e.id} sin nombre de miniatura');
         final file = File('assets/images/exercise_thumbnails/$asset');
         expect(
           file.existsSync(),
           isTrue,
-          reason: 'Falta miniatura assets/images/exercise_thumbnails/$asset para ${e.catalogId}',
+          reason: 'Falta miniatura assets/images/exercise_thumbnails/$asset para ${e.id}',
         );
       }
     });

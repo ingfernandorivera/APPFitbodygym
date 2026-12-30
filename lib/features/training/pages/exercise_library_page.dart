@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../data/exercise_catalog.dart';
 import '../data/exercise_catalog_repository.dart';
 import '../models/workout_plan.dart';
 import '../widgets/exercise_video_player.dart';
@@ -88,6 +89,9 @@ class _ExerciseLibraryPageState extends State<ExerciseLibraryPage> {
               ? null
               : muscleGroups[group] ?? {group};
           final exercises = snapshot.data!.exercises.where((exercise) {
+            if (ExerciseCatalog.isHomeOnly(id: exercise.id)) {
+              return false;
+            }
             if (equipment != 'all' && exercise.equipment != equipment) {
               return false;
             }
@@ -267,6 +271,16 @@ class _ExerciseCard extends StatelessWidget {
         '093_puente_de_gluteo_en_maquina_smith_vertical_mp4.jpg',
     'close_grip_incline_bench_press':
         '096_press_inclinado_agarre_cerrado_mp4.jpg',
+    'leg_curl': 'leg_curl_mp4.jpg',
+    'low_pulley_row': 'low_pulley_row_mp4.jpg',
+    'goblet_squat': 'goblet_squat_mp4.jpg',
+    'dumbbell_row': 'dumbbell_row_mp4.jpg',
+    'decline_dumbbell_press': 'decline_dumbbell_press_mp4.jpg',
+    'bicep_curl_barbell': 'bicep_curl_barbell_mp4.jpg',
+    'tricep_extension_dumbbell': 'tricep_extension_dumbbell_mp4.jpg',
+    'incline_bench_dumbbell_row': 'incline_bench_dumbbell_row_mp4.jpg',
+    'dumbbell_pullover': 'dumbbell_pullover_mp4.jpg',
+    'parallel_dips': 'parallel_dips_mp4.jpg',
   };
 
   static String? thumbnailAssetFor(WorkoutExercise exercise) {

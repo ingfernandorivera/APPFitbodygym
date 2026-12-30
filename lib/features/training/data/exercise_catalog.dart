@@ -15,6 +15,9 @@ abstract final class ExerciseCatalog {
     'ex_094_hyperextension_isometric_hold',
     'assisted_scapular_depression',
     'ex_095_assisted_scapular_depression',
+    'chest_press_machine',
+    'shoulder_press_machine',
+    't_bar_row',
   };
 
   static const Set<String> excludedNormalizedNames = {
@@ -24,7 +27,30 @@ abstract final class ExerciseCatalog {
     'buenosdiasconbarra',
     'isometricodetroncoenbancodehiperextension',
     'descensoescapularasistido',
+    'pressdepechoenmaquina',
+    'pressdehombrosenmaquina',
+    'remoenbarrat',
   };
+
+  /// Ejercicios de peso corporal reservados solo para entrenamiento en casa o
+  /// sin equipo (ocultos en la biblioteca del gimnasio y bloqueados en modo
+  /// Gimnasio).
+  static const Set<String> homeOnlyIds = {
+    'calf_raise',
+    'glute_bridge',
+    'wall_pushup',
+    'bird_dog',
+    'dead_bug',
+    'march_in_place',
+    'elevated_push_ups',
+    'diamond_push_ups',
+    'pull_ups',
+    'superman_extension',
+    'plank_hold',
+  };
+
+  static bool isHomeOnly({String? id}) =>
+      id != null && homeOnlyIds.contains(id);
 
   static String _normalizeExclusionName(String value) => value
       .toLowerCase()
@@ -1966,27 +1992,6 @@ abstract final class ExerciseCatalog {
     ),
     // Legacy / Rehabilitation exercises
     WorkoutExercise(
-      id: 'chest_press_machine',
-      movementPattern: 'horizontal_push',
-      equipment: 'machine',
-      compound: true,
-      primaryMuscles: ["Pecho"],
-      secondaryMuscles: ["Tríceps"],
-      alternativeIds: ['dumbbell_press'],
-      type: 'strength',
-      name: 'Press de pecho en máquina',
-      muscleGroup: 'Pecho y tríceps',
-      sets: 3,
-      repetitions: '10-12',
-      restSeconds: 75,
-      instructions:
-          'Ajusta el asiento, apoya la espalda y empuja sin bloquear los codos.',
-      commonMistakes:
-          'Separar la espalda del respaldo o bajar los codos en exceso.',
-      alternative: 'Press con mancuernas en banco plano.',
-      difficulty: 'Principiante',
-    ),
-    WorkoutExercise(
       id: 'leg_curl',
       movementPattern: 'knee_flexion',
       equipment: 'machine',
@@ -2005,6 +2010,8 @@ abstract final class ExerciseCatalog {
       commonMistakes: 'Arquear la zona lumbar o usar peso excesivo.',
       alternative: 'Peso muerto rumano con mancuernas.',
       difficulty: 'Principiante',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/leg_curl.mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'goblet_squat',
@@ -2025,26 +2032,8 @@ abstract final class ExerciseCatalog {
       commonMistakes: 'Despegar los talones o curvar la espalda.',
       alternative: 'Prensa de piernas.',
       difficulty: 'Principiante',
-    ),
-    WorkoutExercise(
-      id: 'shoulder_press_machine',
-      movementPattern: 'vertical_push',
-      equipment: 'machine',
-      compound: true,
-      primaryMuscles: ["Hombros"],
-      secondaryMuscles: ["Tríceps"],
-      alternativeIds: ['lateral_raise'],
-      type: 'strength',
-      name: 'Press de hombros en máquina',
-      muscleGroup: 'Hombros',
-      sets: 3,
-      repetitions: '10-12',
-      restSeconds: 75,
-      instructions:
-          'Empuja hacia arriba con la espalda apoyada y sin hiperextender el cuello.',
-      commonMistakes: 'Arquear la espalda o forzar el rango final.',
-      alternative: 'Elevaciones laterales con mancuernas.',
-      difficulty: 'Principiante',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/goblet_squat.mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'calf_raise',
@@ -2084,6 +2073,8 @@ abstract final class ExerciseCatalog {
       commonMistakes: 'Rotar el torso o impulsarse con el cuerpo.',
       alternative: 'Remo sentado en polea.',
       difficulty: 'Principiante',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/dumbbell_row.mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'glute_bridge',
@@ -2112,7 +2103,7 @@ abstract final class ExerciseCatalog {
       compound: true,
       primaryMuscles: ["Pecho"],
       secondaryMuscles: ["Tríceps"],
-      alternativeIds: ['chest_press_machine'],
+      alternativeIds: ['dumbbell_press'],
       type: 'strength',
       name: 'Flexiones en pared',
       muscleGroup: 'Pecho',
@@ -2122,7 +2113,7 @@ abstract final class ExerciseCatalog {
       instructions:
           'Apoya las manos a la anchura de hombros y flexiona codos manteniendo el cuerpo recto.',
       commonMistakes: 'Dejar caer la cadera o flexionar el cuello.',
-      alternative: 'Press de pecho en máquina.',
+      alternative: 'Press de banca plano con mancuernas.',
       difficulty: 'Principiante',
     ),
     WorkoutExercise(
@@ -2202,6 +2193,8 @@ abstract final class ExerciseCatalog {
       primaryMuscles: ['Pecho', 'Tríceps'],
       secondaryMuscles: ['Hombros'],
       type: 'strength',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/parallel_dips.mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'elevated_push_ups',
@@ -2238,6 +2231,8 @@ abstract final class ExerciseCatalog {
       primaryMuscles: ['Pecho'],
       secondaryMuscles: ['Tríceps'],
       type: 'strength',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/decline_dumbbell_press.mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'diamond_push_ups',
@@ -2274,6 +2269,8 @@ abstract final class ExerciseCatalog {
       primaryMuscles: ['Bíceps'],
       secondaryMuscles: ['Antebrazos'],
       type: 'strength',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/bicep_curl_barbell.mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'tricep_extension_dumbbell',
@@ -2292,6 +2289,8 @@ abstract final class ExerciseCatalog {
       primaryMuscles: ['Tríceps'],
       secondaryMuscles: [],
       type: 'strength',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/tricep_extension_dumbbell.mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'pull_ups',
@@ -2328,24 +2327,8 @@ abstract final class ExerciseCatalog {
       primaryMuscles: ['Espalda'],
       secondaryMuscles: ['Bíceps'],
       type: 'strength',
-    ),
-    WorkoutExercise(
-      id: 't_bar_row',
-      name: 'Remo en barra T',
-      muscleGroup: 'Espalda',
-      sets: 4,
-      repetitions: '8-10',
-      restSeconds: 90,
-      instructions: 'Con agarre neutro o cerrado, tracciona la barra manteniendo la columna firme y estable.',
-      commonMistakes: 'Arquear la espalda o usar excesivo impulso.',
-      alternative: 'Remo sentado en polea.',
-      difficulty: 'Intermedio',
-      movementPattern: 'horizontal_pull',
-      equipment: 'barbell',
-      compound: true,
-      primaryMuscles: ['Espalda'],
-      secondaryMuscles: ['Bíceps'],
-      type: 'strength',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/incline_bench_dumbbell_row.mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'low_pulley_row',
@@ -2364,6 +2347,8 @@ abstract final class ExerciseCatalog {
       primaryMuscles: ['Espalda'],
       secondaryMuscles: ['Bíceps'],
       type: 'strength',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/low_pulley_row.mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'dumbbell_pullover',
@@ -2382,6 +2367,8 @@ abstract final class ExerciseCatalog {
       primaryMuscles: ['Espalda'],
       secondaryMuscles: ['Pecho'],
       type: 'strength',
+      mediaUrl: 'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/dumbbell_pullover.mp4',
+      mediaStatus: 'video',
     ),
     WorkoutExercise(
       id: 'superman_extension',

@@ -178,6 +178,11 @@ bool allowedExercise(WorkoutExercise e, TrainingProfile profile) {
       e.equipment == 'cable') {
     return false;
   }
+  final bodyweightOnly =
+      equipment.contains('sin equipo') || equipment.contains('peso corporal');
+  if (!home && !bodyweightOnly && ExerciseCatalog.isHomeOnly(id: e.id)) {
+    return false;
+  }
   if (e.equipment == 'bodyweight') return true;
   if (equipment.contains('sin equipo') || equipment.contains('peso corporal')) {
     return false;

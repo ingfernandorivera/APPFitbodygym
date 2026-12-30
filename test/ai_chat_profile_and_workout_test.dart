@@ -387,9 +387,9 @@ Día 2: Pecho B (Volumen)
 - Aperturas en peck-deck: 3 series x 12-15 reps
 
 Día 3: Pecho C (Bombeo)
-- Press de pecho en máquina: 4 series x 10-12 reps
+- Press inclinado en máquina con discos: 4 series x 10-12 reps
 - Aperturas con mancuernas en banco inclinado: 3 series x 12-15 reps
-- Flexiones de brazos con palmas juntas: 3 series x 10-12 reps''',
+- Cruce de poleas alto a bajo: 3 series x 10-12 reps''',
               action: const AiWorkoutAction(type: AiActionType.answer),
             );
           }
