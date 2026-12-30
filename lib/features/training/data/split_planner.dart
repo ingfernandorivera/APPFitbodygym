@@ -1,0 +1,1926 @@
+import '../../assessment/models/training_profile.dart';
+import '../models/workout_plan.dart';
+import 'exercise_catalog.dart';
+import 'training_rules.dart';
+
+/// Grupos musculares normalizados para planificación semanal y balance de volumen.
+enum MuscleGroupKey {
+  pecho,
+  espalda,
+  hombros,
+  biceps,
+  triceps,
+  cuadriceps,
+  isquiotibiales,
+  gluteos,
+  pantorrillas,
+  core,
+  cardio,
+}
+
+/// Ranuras biomecánicas usadas para construir sesiones coherentes y evitar redundancias.
+enum MovementSlot {
+  quadCompound,
+  quadIsolation,
+  hingeCompound,
+  gluteThrust,
+  posteriorIsolation,
+  calves,
+  chestHorizontalCompound,
+  chestInclineCompound,
+  chestIsolation,
+  verticalPullCompound,
+  horizontalPullCompound,
+  backIsolation,
+  rearDeltUpperBack,
+  verticalPushCompound,
+  lateralDelt,
+  anteriorDelt,
+  biceps,
+  triceps,
+  core,
+  cardio,
+}
+
+/// Nivel de demanda neuromuscular y fatiga sistémica del ejercicio.
+enum FatigueTier { high, moderate, low }
+
+/// Estructuras semanales basadas en evidencia (NSCA, ACSM, Schoenfeld, Pelland 2025).
+enum SplitType {
+  fullBody1,
+  fullBodyAB,
+  fullBodyABC,
+  pushLegsPull,
+  upperLower,
+  pplUpperLower,
+  pplX2,
+  pplRecoveryPpl,
+}
+
+extension SplitTypeLabel on SplitType {
+  String get displayName => switch (this) {
+    SplitType.fullBody1 => 'Cuerpo completo (1 día)',
+    SplitType.fullBodyAB => 'Cuerpo completo A/B (2 días)',
+    SplitType.fullBodyABC => 'Cuerpo completo A/B/C (3 días)',
+    SplitType.pushLegsPull => 'Empuje / Pierna / Tirón (3 días)',
+    SplitType.upperLower => 'Torso / Pierna (4 días)',
+    SplitType.pplUpperLower => 'Empuje / Tirón / Pierna / Torso / Pierna (5 días)',
+    SplitType.pplX2 => 'Empuje / Tirón / Pierna ×2 (6 días)',
+    SplitType.pplRecoveryPpl =>
+      'Empuje / Tirón / Pierna + Recuperación activa (7 días)',
+  };
+}
+
+class _SlotSpec {
+  const _SlotSpec(
+    this.accepted, {
+    this.preferred,
+    this.targetMuscles = const {},
+    this.isCoreRegion = true,
+    this.isCompoundSlot = false,
+    this.preferSquatPattern = false,
+  });
+
+  final Set<MovementSlot> accepted;
+  final MovementSlot? preferred;
+  final Set<MuscleGroupKey> targetMuscles;
+  final bool isCoreRegion;
+  final bool isCompoundSlot;
+  final bool preferSquatPattern;
+
+  bool matches(MovementSlot slot) => accepted.contains(slot);
+}
+
+class _DayBlueprint {
+  const _DayBlueprint({
+    required this.title,
+    required this.focus,
+    required this.regionMuscles,
+    required this.slots,
+    this.isRecoveryDay = false,
+    this.extraPrioritySlots = const {},
+  });
+
+  final String title;
+  final String focus;
+  final Set<MuscleGroupKey> regionMuscles;
+  final List<_SlotSpec> slots;
+  final bool isRecoveryDay;
+  final Map<MuscleGroupKey, List<_SlotSpec>> extraPrioritySlots;
+}
+
+/// Diagnóstico semanal generado por [SplitPlanner.analyze] para verificar
+/// equilibrio muscular, volumen fraccional, recuperación y redundancias.
+class WeeklySplitAnalysis {
+  const WeeklySplitAnalysis({
+    required this.directSetsByMuscle,
+    required this.effectiveSetsByMuscle,
+    required this.frequencyByMuscle,
+    required this.upperSets,
+    required this.lowerSets,
+    required this.duplicateFamiliesByDay,
+    required this.consecutiveHeavyOverlaps,
+    required this.recoveryDayNumbers,
+  });
+
+  final Map<MuscleGroupKey, int> directSetsByMuscle;
+  final Map<MuscleGroupKey, double> effectiveSetsByMuscle;
+  final Map<MuscleGroupKey, int> frequencyByMuscle;
+  final int upperSets;
+  final int lowerSets;
+  final Map<int, List<String>> duplicateFamiliesByDay;
+  final List<String> consecutiveHeavyOverlaps;
+  final List<int> recoveryDayNumbers;
+
+  String summary() {
+    final muscles = directSetsByMuscle.entries
+        .map((e) {
+          final eff = effectiveSetsByMuscle[e.key] ?? 0;
+          final freq = frequencyByMuscle[e.key] ?? 0;
+          return '${e.key.name}: ${e.value} dir / ${eff.toStringAsFixed(1)} ef ($freq×/sem)';
+        })
+        .join(', ');
+    return 'Tren sup: $upperSets series · Tren inf: $lowerSets series | $muscles';
+  }
+}
+
+/// Motor determinista de distribución muscular inteligente (Punto 3).
+class SplitPlanner {
+  SplitPlanner({List<WorkoutExercise>? catalog, DateTime Function()? clock})
+    : catalog = catalog ?? ExerciseCatalog.exercises,
+      clock = clock ?? DateTime.now;
+
+  final List<WorkoutExercise> catalog;
+  final DateTime Function() clock;
+
+  static const _upperMuscles = {
+    MuscleGroupKey.pecho,
+    MuscleGroupKey.espalda,
+    MuscleGroupKey.hombros,
+    MuscleGroupKey.biceps,
+    MuscleGroupKey.triceps,
+  };
+
+  static const _lowerMuscles = {
+    MuscleGroupKey.cuadriceps,
+    MuscleGroupKey.isquiotibiales,
+    MuscleGroupKey.gluteos,
+    MuscleGroupKey.pantorrillas,
+  };
+
+  static const _highFatigueIds = {
+    'squat_barbell',
+    'front_squat_barbell',
+    'sumo_squat_barbell',
+    'smith_machine_squat',
+    'deadlift_conventional',
+    'deadlift_sumo',
+    'romanian_deadlift_barbell',
+    'rack_pull',
+    'good_mornings_barbell',
+    'barbell_row',
+    'barbell_split_squat',
+    'military_press',
+    'bench_press_barbell',
+    'incline_barbell_press',
+    't_bar_row',
+  };
+
+  static const _gentleCardioIds = {
+    'treadmill_walk',
+    'elliptical_trainer',
+    'spinning_bike',
+    'march_in_place',
+  };
+
+  static const _redundancyFamilies = <String, String>{
+    // Pecho
+    'bench_press_barbell': 'flat_chest_press',
+    'dumbbell_press': 'flat_chest_press',
+    'chest_press_machine': 'flat_chest_press',
+    'standing_cable_chest_press': 'flat_chest_press',
+    'decline_dumbbell_press': 'flat_chest_press',
+    'wall_pushup': 'flat_chest_press',
+    'diamond_push_ups': 'flat_chest_press',
+    'close_grip_bench_press': 'flat_chest_press',
+    'parallel_dips': 'chest_dips',
+    'incline_barbell_press': 'incline_chest_press',
+    'incline_dumbbell_press': 'incline_chest_press',
+    'incline_chest_machine': 'incline_chest_press',
+    'incline_chest_machine_unilateral': 'incline_chest_press',
+    'close_grip_incline_bench_press': 'incline_chest_press',
+    'elevated_push_ups': 'incline_chest_press',
+    'dumbbell_flyes': 'chest_fly',
+    'incline_dumbbell_flyes': 'chest_fly',
+    'pec_deck': 'chest_fly',
+    'cable_crossover_high_to_low': 'chest_fly',
+    'cable_crossover_mid': 'chest_fly',
+    'cable_crossover_low_to_high': 'chest_fly',
+    // Espalda
+    'lat_pulldown': 'lat_pulldown',
+    'lat_pulldown_close_neutral': 'lat_pulldown',
+    'lat_pulldown_underhand': 'lat_pulldown',
+    'assisted_pull_up_overhand': 'pull_up',
+    'assisted_pull_up_underhand': 'pull_up',
+    'assisted_pull_up_neutral': 'pull_up',
+    'pull_ups': 'pull_up',
+    'seated_row': 'cable_row',
+    'cable_row_unilateral': 'cable_row',
+    'low_pulley_row': 'cable_row',
+    'barbell_row': 'free_row',
+    'dumbbell_row': 'free_row',
+    'incline_bench_dumbbell_row': 'free_row',
+    't_bar_row': 'free_row',
+    'inverted_row_smith': 'free_row',
+    'cable_straight_arm_pullover': 'lat_pullover',
+    'dumbbell_pullover': 'lat_pullover',
+    'assisted_scapular_depression': 'lat_pullover',
+    'face_pull': 'rear_delt',
+    'reverse_pec_deck': 'rear_delt',
+    'reverse_cable_crossover': 'rear_delt',
+    'dumbbell_shrugs': 'shrugs',
+    'cable_shrugs': 'shrugs',
+    // Hombros
+    'military_press': 'overhead_press',
+    'military_press_smith': 'overhead_press',
+    'dumbbell_shoulder_press': 'overhead_press',
+    'shoulder_press_machine': 'overhead_press',
+    'lateral_raise': 'lateral_raise',
+    'cable_lateral_raise': 'lateral_raise',
+    'cable_front_raise': 'front_raise',
+    // Bíceps y tríceps
+    'preacher_curl_machine': 'bicep_preacher',
+    'preacher_curl_unilateral_machine': 'bicep_preacher',
+    'bicep_curl_short_bar': 'bicep_supinated',
+    'bicep_curl_barbell': 'bicep_supinated',
+    'dumbbell_curl': 'bicep_supinated',
+    'low_pulley_bicep_curl': 'bicep_supinated',
+    'hammer_curl_dumbbell': 'bicep_hammer',
+    'cable_hammer_curl': 'bicep_hammer',
+    'rope_tricep_pushdown': 'tricep_pushdown',
+    'bar_tricep_pushdown': 'tricep_pushdown',
+    'tricep_extension_machine': 'tricep_machine',
+    'unilateral_tricep_extension_machine': 'tricep_machine',
+    'overhead_cable_tricep_extension': 'tricep_overhead',
+    'tricep_extension_dumbbell': 'tricep_overhead',
+    'assisted_dip': 'tricep_dip',
+    // Piernas, glúteos y pantorrillas
+    'leg_press': 'leg_press',
+    'leg_press_high_feet': 'leg_press',
+    'leg_press_wide_stance': 'leg_press',
+    'leg_press_low_feet': 'leg_press',
+    'belt_squat': 'belt_squat',
+    'belt_squat_sumo': 'belt_squat',
+    'squat_barbell': 'bilateral_squat',
+    'front_squat_barbell': 'bilateral_squat',
+    'sumo_squat_barbell': 'bilateral_squat',
+    'smith_machine_squat': 'bilateral_squat',
+    'goblet_squat': 'bilateral_squat',
+    'bulgarian_split_squat_smith': 'unilateral_lunge',
+    'dumbbell_lunge': 'unilateral_lunge',
+    'barbell_split_squat': 'unilateral_lunge',
+    'leg_extension_bilateral': 'leg_extension',
+    'leg_extension_unilateral': 'leg_extension',
+    'deadlift_conventional': 'heavy_hinge',
+    'deadlift_sumo': 'heavy_hinge',
+    'romanian_deadlift_barbell': 'heavy_hinge',
+    'dumbbell_rdl': 'heavy_hinge',
+    'rack_pull': 'heavy_hinge',
+    'good_mornings_barbell': 'heavy_hinge',
+    'hip_thrust_smith': 'hip_thrust',
+    'glute_bridge_smith': 'hip_thrust',
+    'glute_bridge': 'hip_thrust',
+    'glute_extension_machine': 'glute_extension',
+    'cable_glute_kickback': 'glute_extension',
+    'hyperextension_45': 'hyperextension',
+    'hyperextension_hip_extension': 'hyperextension',
+    'hyperextension_isometric_hold': 'hyperextension',
+    'seated_hip_abduction_machine': 'hip_abduction',
+    'cable_hip_abduction': 'hip_abduction',
+    'cable_hip_adduction': 'hip_adduction',
+    'leg_curl': 'leg_curl',
+    'cable_pull_through': 'pull_through',
+    'leg_press_calf_raise': 'calf_raise',
+    'standing_calf_raise_smith': 'calf_raise',
+    'belt_squat_calf_raise': 'calf_raise',
+    'calf_raise': 'calf_raise',
+    // Core y cardio
+    'machine_crunch': 'crunch',
+    'kneeling_cable_crunch': 'crunch',
+    'pallof_press': 'anti_rotation',
+    'cable_woodchop': 'core_rotation',
+    'plank_hold': 'core_stability',
+    'bird_dog': 'core_stability',
+    'dead_bug': 'core_stability',
+    'superman_extension': 'core_stability',
+    'treadmill_walk': 'cardio_treadmill',
+    'treadmill_run': 'cardio_treadmill',
+  };
+
+  /// Clasifica un ejercicio en su ranura biomecánica exacta.
+  static MovementSlot classifySlot(WorkoutExercise e) {
+    if (e.type == 'cardio') return MovementSlot.cardio;
+    if (e.id == 'assisted_dip') return MovementSlot.triceps;
+    return switch (e.movementPattern) {
+      'belt_squat' || 'squat' || 'lunge' => MovementSlot.quadCompound,
+      'knee_extension' => MovementSlot.quadIsolation,
+      'hinge' =>
+        e.compound
+            ? MovementSlot.hingeCompound
+            : MovementSlot.posteriorIsolation,
+      'hip_thrust' => MovementSlot.gluteThrust,
+      'knee_flexion' ||
+      'hip_extension' ||
+      'hip_abduction' ||
+      'hip_adduction' => MovementSlot.posteriorIsolation,
+      'plantar_flexion' => MovementSlot.calves,
+      'horizontal_push' =>
+        e.compound
+            ? MovementSlot.chestHorizontalCompound
+            : MovementSlot.chestIsolation,
+      'incline_push' =>
+        e.compound
+            ? MovementSlot.chestInclineCompound
+            : MovementSlot.chestIsolation,
+      'vertical_push' =>
+        e.compound
+            ? MovementSlot.verticalPushCompound
+            : MovementSlot.anteriorDelt,
+      'shoulder_abduction' => MovementSlot.lateralDelt,
+      'vertical_pull' =>
+        e.compound
+            ? MovementSlot.verticalPullCompound
+            : MovementSlot.backIsolation,
+      'hinge_pull' => MovementSlot.horizontalPullCompound,
+      'horizontal_pull' =>
+        e.compound
+            ? MovementSlot.horizontalPullCompound
+            : MovementSlot.rearDeltUpperBack,
+      'shrug' => MovementSlot.rearDeltUpperBack,
+      'elbow_flexion' => MovementSlot.biceps,
+      'elbow_extension' => MovementSlot.triceps,
+      _ => MovementSlot.core,
+    };
+  }
+
+  /// Familia biomecánica usada para impedir ejercicios casi idénticos el mismo día.
+  static String redundancyFamily(WorkoutExercise e) =>
+      _redundancyFamilies[e.id] ?? _redundancyFamilies[e.stableId] ?? e.id;
+
+  /// Nivel de demanda neuromuscular y fatiga sistémica.
+  static FatigueTier fatigueTier(WorkoutExercise e) {
+    if (e.type == 'cardio') return FatigueTier.low;
+    if (_highFatigueIds.contains(e.id) ||
+        _highFatigueIds.contains(e.stableId)) {
+      return FatigueTier.high;
+    }
+    return e.compound ? FatigueTier.moderate : FatigueTier.low;
+  }
+
+  /// Músculos primarios normalizados del ejercicio.
+  static Set<MuscleGroupKey> primaryMuscleKeys(WorkoutExercise e) {
+    final keys = _parseMuscleNames(e.primaryMuscles);
+    if (keys.isNotEmpty) return keys;
+    return _fallbackMusclesForSlot(classifySlot(e));
+  }
+
+  /// Músculos secundarios (conteo fraccional 0.5) normalizados del ejercicio.
+  static Set<MuscleGroupKey> secondaryMuscleKeys(WorkoutExercise e) {
+    final primary = primaryMuscleKeys(e);
+    return _parseMuscleNames(e.secondaryMuscles)..removeAll(primary);
+  }
+
+  /// Convierte etiquetas textuales de prioridad del perfil en claves musculares.
+  static Set<MuscleGroupKey> parsePriorityMuscles(
+    List<String> priorityMuscles,
+  ) {
+    final result = <MuscleGroupKey>{};
+    for (final raw in priorityMuscles) {
+      final value = normalized(raw);
+      if (value.contains('pecho') || value.contains('pectoral')) {
+        result.add(MuscleGroupKey.pecho);
+      }
+      if (value.contains('espalda') ||
+          value.contains('dorsal') ||
+          value.contains('trapecio')) {
+        result.add(MuscleGroupKey.espalda);
+      }
+      if (value.contains('hombro') || value.contains('deltoide')) {
+        result.add(MuscleGroupKey.hombros);
+      }
+      if (value.contains('brazo')) {
+        result.addAll([MuscleGroupKey.biceps, MuscleGroupKey.triceps]);
+      }
+      if (value.contains('bicep')) result.add(MuscleGroupKey.biceps);
+      if (value.contains('tricep')) result.add(MuscleGroupKey.triceps);
+      if (value.contains('pierna')) {
+        result.addAll([
+          MuscleGroupKey.cuadriceps,
+          MuscleGroupKey.isquiotibiales,
+          MuscleGroupKey.gluteos,
+        ]);
+      }
+      if (value.contains('cuadricep')) result.add(MuscleGroupKey.cuadriceps);
+      if (value.contains('isquio') || value.contains('femoral')) {
+        result.add(MuscleGroupKey.isquiotibiales);
+      }
+      if (value.contains('gluteo')) result.add(MuscleGroupKey.gluteos);
+      if (value.contains('pantorrilla') || value.contains('gemelo')) {
+        result.add(MuscleGroupKey.pantorrillas);
+      }
+      if (value.contains('abdomen') || value.contains('core')) {
+        result.add(MuscleGroupKey.core);
+      }
+    }
+    return result;
+  }
+
+  static Set<MuscleGroupKey> _parseMuscleNames(List<String> names) {
+    final result = <MuscleGroupKey>{};
+    for (final raw in names) {
+      final value = normalized(raw);
+      if (value.contains('cardio')) result.add(MuscleGroupKey.cardio);
+      if (value.contains('pecho') || value.contains('pectoral')) {
+        result.add(MuscleGroupKey.pecho);
+      }
+      if (value.contains('espalda') ||
+          value.contains('dorsal') ||
+          value.contains('trapecio') ||
+          value.contains('escapul')) {
+        result.add(MuscleGroupKey.espalda);
+      }
+      if (value.contains('hombro') || value.contains('deltoide')) {
+        result.add(MuscleGroupKey.hombros);
+      }
+      if (value.contains('bicep')) result.add(MuscleGroupKey.biceps);
+      if (value.contains('tricep')) result.add(MuscleGroupKey.triceps);
+      if (value.contains('cuadricep')) result.add(MuscleGroupKey.cuadriceps);
+      if (value.contains('isquio') || value.contains('femoral')) {
+        result.add(MuscleGroupKey.isquiotibiales);
+      }
+      if (value.contains('gluteo') || value.contains('aductor')) {
+        result.add(MuscleGroupKey.gluteos);
+      }
+      if (value.contains('pantorrilla') || value.contains('gemelo')) {
+        result.add(MuscleGroupKey.pantorrillas);
+      }
+      if (value.contains('abdomen') ||
+          value.contains('core') ||
+          value.contains('oblicuo') ||
+          value.contains('lumbar')) {
+        result.add(MuscleGroupKey.core);
+      }
+      if (value.contains('pierna') &&
+          !value.contains('cuadricep') &&
+          !value.contains('isquio') &&
+          !value.contains('gluteo') &&
+          !value.contains('pantorrilla')) {
+        result.addAll([
+          MuscleGroupKey.cuadriceps,
+          MuscleGroupKey.isquiotibiales,
+        ]);
+      }
+    }
+    return result;
+  }
+
+  static Set<MuscleGroupKey> _fallbackMusclesForSlot(MovementSlot slot) =>
+      switch (slot) {
+        MovementSlot.quadCompound ||
+        MovementSlot.quadIsolation => {MuscleGroupKey.cuadriceps},
+        MovementSlot.hingeCompound ||
+        MovementSlot.posteriorIsolation => {
+          MuscleGroupKey.isquiotibiales,
+          MuscleGroupKey.gluteos,
+        },
+        MovementSlot.gluteThrust => {MuscleGroupKey.gluteos},
+        MovementSlot.calves => {MuscleGroupKey.pantorrillas},
+        MovementSlot.chestHorizontalCompound ||
+        MovementSlot.chestInclineCompound ||
+        MovementSlot.chestIsolation => {MuscleGroupKey.pecho},
+        MovementSlot.verticalPullCompound ||
+        MovementSlot.horizontalPullCompound ||
+        MovementSlot.backIsolation => {MuscleGroupKey.espalda},
+        MovementSlot.rearDeltUpperBack ||
+        MovementSlot.verticalPushCompound ||
+        MovementSlot.lateralDelt ||
+        MovementSlot.anteriorDelt => {MuscleGroupKey.hombros},
+        MovementSlot.biceps => {MuscleGroupKey.biceps},
+        MovementSlot.triceps => {MuscleGroupKey.triceps},
+        MovementSlot.core => {MuscleGroupKey.core},
+        MovementSlot.cardio => {MuscleGroupKey.cardio},
+      };
+
+  /// Selecciona la distribución semanal óptima según días, nivel, tiempo y objetivo.
+  static SplitType selectSplitType(TrainingProfile profile) {
+    final beginner = normalized(profile.experience).contains('princip');
+    final goal = normalized(profile.goal);
+    final hypertrophyOrStrength =
+        goal.contains('masa') ||
+        goal.contains('hipertrof') ||
+        goal.contains('muscul') ||
+        goal.contains('fuerza');
+    return switch (profile.daysPerWeek) {
+      1 => SplitType.fullBody1,
+      2 => SplitType.fullBodyAB,
+      3 =>
+        (!beginner && profile.minutesPerSession >= 60 && hypertrophyOrStrength)
+            ? SplitType.pushLegsPull
+            : SplitType.fullBodyABC,
+      4 => SplitType.upperLower,
+      5 => SplitType.pplUpperLower,
+      6 => SplitType.pplX2,
+      _ => SplitType.pplRecoveryPpl,
+    };
+  }
+
+  /// Analiza un plan semanal completo para auditoría y pruebas automatizadas.
+  static WeeklySplitAnalysis analyze(WorkoutPlan plan) {
+    final direct = <MuscleGroupKey, int>{};
+    final effective = <MuscleGroupKey, double>{};
+    final frequency = <MuscleGroupKey, int>{};
+    final duplicatesByDay = <int, List<String>>{};
+    final heavyOverlaps = <String>[];
+    final recoveryDays = <int>[];
+    var upperSets = 0;
+    var lowerSets = 0;
+
+    Map<MuscleGroupKey, int>? previousDayDirect;
+    Set<MuscleGroupKey>? previousDayHeavy;
+    int? previousDayNumber;
+
+    for (final day in plan.days) {
+      final titleNorm = normalized(day.title);
+      if (titleNorm.contains('recuperacion')) {
+        recoveryDays.add(day.dayNumber);
+      }
+
+      final seenFamilies = <String>{};
+      final duplicateFamilies = <String>[];
+      final dayDirect = <MuscleGroupKey, int>{};
+      final dayOverlapSets = <MuscleGroupKey, int>{};
+      final dayHeavy = <MuscleGroupKey>{};
+
+      for (final e in day.exercises) {
+        final family = redundancyFamily(e);
+        if (!seenFamilies.add(family)) {
+          duplicateFamilies.add(family);
+        }
+        if (e.type == 'cardio') continue;
+
+        final primaries = primaryMuscleKeys(e);
+        final secondaries = secondaryMuscleKeys(e);
+        final tier = fatigueTier(e);
+        final slot = classifySlot(e);
+
+        for (final m in primaries) {
+          direct[m] = (direct[m] ?? 0) + e.sets;
+          dayDirect[m] = (dayDirect[m] ?? 0) + e.sets;
+          if (!(m == MuscleGroupKey.hombros &&
+              slot == MovementSlot.rearDeltUpperBack)) {
+            dayOverlapSets[m] = (dayOverlapSets[m] ?? 0) + e.sets;
+          }
+          effective[m] = (effective[m] ?? 0) + e.sets;
+          if (tier == FatigueTier.high) dayHeavy.add(m);
+        }
+        for (final m in secondaries) {
+          effective[m] = (effective[m] ?? 0) + e.sets * 0.5;
+        }
+        if (primaries.any(_upperMuscles.contains)) upperSets += e.sets;
+        if (primaries.any(_lowerMuscles.contains)) lowerSets += e.sets;
+      }
+
+      for (final m in dayDirect.keys) {
+        frequency[m] = (frequency[m] ?? 0) + 1;
+      }
+
+      if (duplicateFamilies.isNotEmpty) {
+        duplicatesByDay[day.dayNumber] = duplicateFamilies;
+      }
+
+      if (previousDayDirect != null &&
+          previousDayHeavy != null &&
+          previousDayNumber != null &&
+          day.dayNumber == previousDayNumber + 1) {
+        for (final m in dayOverlapSets.keys) {
+          if (m == MuscleGroupKey.core || m == MuscleGroupKey.pantorrillas) {
+            continue;
+          }
+          final prevSets = previousDayDirect[m] ?? 0;
+          final currSets = dayOverlapSets[m] ?? 0;
+          final bothHigh = previousDayHeavy.contains(m) && dayHeavy.contains(m);
+          final bothHeavyVolume = prevSets >= 3 && currSets >= 3;
+          if (bothHigh || bothHeavyVolume) {
+            heavyOverlaps.add('Día $previousDayNumber → Día ${day.dayNumber}: ${m.name}');
+          }
+        }
+      }
+
+      previousDayDirect = dayOverlapSets;
+      previousDayHeavy = dayHeavy;
+      previousDayNumber = day.dayNumber;
+    }
+
+    return WeeklySplitAnalysis(
+      directSetsByMuscle: direct,
+      effectiveSetsByMuscle: effective,
+      frequencyByMuscle: frequency,
+      upperSets: upperSets,
+      lowerSets: lowerSets,
+      duplicateFamiliesByDay: duplicatesByDay,
+      consecutiveHeavyOverlaps: heavyOverlaps,
+      recoveryDayNumbers: recoveryDays,
+    );
+  }
+
+  /// Genera el plan semanal completo respetando todas las reglas de Punto 1–3.
+  WorkoutPlan generate(TrainingProfile profile) {
+    if (profile.daysPerWeek < 1 ||
+        profile.daysPerWeek > 7 ||
+        profile.minutesPerSession < 15) {
+      throw ArgumentError('Disponibilidad inválida.');
+    }
+
+    final beginner = normalized(profile.experience).contains('princip');
+    final strength = normalized(profile.goal).contains('fuerza');
+    final cardioGoal =
+        normalized(profile.goal).contains('grasa') ||
+        normalized(profile.goal).contains('resistencia');
+    final preferences = normalized(profile.preferences);
+    final noCardio = preferences.contains('sin cardio');
+
+    final pool = catalog
+        .where((e) => allowedExercise(e, profile))
+        .where((e) => !(noCardio && e.type == 'cardio'))
+        .toList();
+    if (pool.length < 2) {
+      throw StateError(
+        'No hay suficientes ejercicios compatibles. Revisa el equipo y las limitaciones con tu entrenador.',
+      );
+    }
+
+    final splitType = selectSplitType(profile);
+    final blueprints = _blueprintsFor(splitType);
+    final priorities = parsePriorityMuscles(profile.priorityMuscles);
+    final maxDirectSetsPerMuscle = beginner ? 6 : 10;
+    final maxExercisesPerDay = beginner ? 5 : 7;
+    final maxSetsPerDay = beginner ? 12 : 99;
+    final estimator = const WorkoutDurationEstimator();
+    final isGym = normalized(profile.trainingLocation).contains('gimnasio');
+
+    final weeklyExerciseCount = <String, int>{};
+    final weeklyFamilyCount = <String, int>{};
+    final days = <WorkoutDay>[];
+
+    for (var dayIndex = 0; dayIndex < blueprints.length; dayIndex++) {
+      final bp = blueprints[dayIndex];
+      final previousIds = days.isEmpty
+          ? const <String>{}
+          : days.last.exercises.map((e) => e.stableId).toSet();
+
+      if (bp.isRecoveryDay) {
+        final recoveryDay = _buildRecoveryDay(
+          dayNumber: dayIndex + 1,
+          blueprint: bp,
+          pool: pool,
+          profile: profile,
+          noCardio: noCardio,
+          previousIds: previousIds,
+          estimator: estimator,
+          isGym: isGym,
+        );
+        days.add(recoveryDay);
+        for (final e in recoveryDay.exercises) {
+          weeklyExerciseCount[e.stableId] =
+              (weeklyExerciseCount[e.stableId] ?? 0) + 1;
+          final fam = redundancyFamily(e);
+          weeklyFamilyCount[fam] = (weeklyFamilyCount[fam] ?? 0) + 1;
+        }
+        continue;
+      }
+
+      // 1. Ordenar ranuras en 4 niveles limpios (compuestos prioritarios → compuestos →
+      //    aislamientos prioritarios → resto) para que una prioridad de aislamiento
+      //    nunca desplace un compuesto básico en sesiones cortas.
+      final priorityCompounds = <_SlotSpec>[];
+      final regularCompounds = <_SlotSpec>[];
+      final priorityIsolations = <_SlotSpec>[];
+      final regularIsolations = <_SlotSpec>[];
+      for (final slot in bp.slots) {
+        final hitsPriority = slot.targetMuscles.any(priorities.contains);
+        if (slot.isCompoundSlot) {
+          if (hitsPriority) {
+            priorityCompounds.add(slot);
+          } else {
+            regularCompounds.add(slot);
+          }
+        } else if (hitsPriority && slot.isCoreRegion) {
+          priorityIsolations.add(slot);
+        } else {
+          regularIsolations.add(slot);
+        }
+      }
+      final daySlots = [
+        ...priorityCompounds,
+        ...regularCompounds,
+        ...priorityIsolations,
+        ...regularIsolations,
+      ];
+
+      // Agregar hasta 1 ranura complementaria de músculo prioritario al final de fuerza
+      // (solo entra si hay margen de tiempo y volumen, sin desplazar grupos esenciales).
+      final bonusSlots = <_SlotSpec>[];
+      for (final m in priorities) {
+        final extras = bp.extraPrioritySlots[m];
+        if (extras != null && extras.isNotEmpty) {
+          bonusSlots.add(extras.first);
+          break;
+        }
+      }
+      if (bonusSlots.isNotEmpty) {
+        daySlots.addAll(bonusSlots);
+      }
+
+      // Añadir cardio opcional al final de la selección (nunca desplaza fuerza).
+      if ((cardioGoal || preferences.contains('cardio')) && !noCardio) {
+        daySlots.add(
+          const _SlotSpec({MovementSlot.cardio}, isCoreRegion: false),
+        );
+      }
+
+      final selected = <WorkoutExercise>[];
+      final usedIds = <String>{};
+      final usedFamilies = <String>{};
+      final directSetsThisDay = <MuscleGroupKey, int>{};
+      var highFatigueCount = 0;
+      var matchedCoreSlots = 0;
+      final totalCoreSlots = bp.slots.where((s) => s.isCoreRegion).length;
+
+      int scoreCandidate(
+        WorkoutExercise e,
+        _SlotSpec? slot, {
+        required int seedOffset,
+      }) {
+        var value = 0;
+        final isOfficial =
+            e.catalogId != null && e.catalogId!.startsWith('ex_');
+        if (isOfficial) value += 5;
+        if (isGym && e.equipment == 'bodyweight') value -= 40;
+
+        if (slot != null) {
+          if (slot.preferred != null && classifySlot(e) == slot.preferred) {
+            value += 6;
+          }
+          if (slot.preferSquatPattern && e.movementPattern == 'squat') {
+            value += 8;
+          }
+        }
+
+        final prims = primaryMuscleKeys(e);
+        if (prims.any(priorities.contains)) {
+          value += 18;
+        }
+        if (preferences.contains('mancuerna') && e.equipment == 'dumbbell') {
+          value += 16;
+        }
+        if (preferences.contains('maquina') && e.equipment == 'machine') {
+          value += 16;
+        }
+        if (e.type == 'cardio' && (cardioGoal || preferences.contains('cardio'))) {
+          value += 25;
+        }
+        if (e.compound) value += 10;
+        if (e.mediaStatus == 'video') value += 3;
+
+        // Rotación semanal para variedad y recuperación articular.
+        if (previousIds.contains(e.stableId)) value -= 50;
+        final usedWeeks = weeklyExerciseCount[e.stableId] ?? 0;
+        if (usedWeeks > 0) value -= 24 * usedWeeks;
+        final famWeeks = weeklyFamilyCount[redundancyFamily(e)] ?? 0;
+        if (famWeeks > 0) value -= 14 * famWeeks;
+
+        // Desempate determinista estable.
+        final idx = pool.indexOf(e);
+        return value * 1000 - ((idx + seedOffset) % pool.length);
+      }
+
+      WorkoutExercise prescribe(WorkoutExercise e) {
+        if (e.type == 'cardio') {
+          return e.copyWith(sets: 1, targetMin: 5, targetMax: 5, restSeconds: 0);
+        }
+        return e.copyWith(
+          sets: beginner || profile.minutesPerSession <= 30
+              ? 2
+              : (profile.daysPerWeek >= 5 ? 3 : 4),
+          targetMin: strength ? 6 : 10,
+          targetMax: strength ? 8 : 12,
+          targetRir: beginner ? 3 : 2,
+          restSeconds: strength && e.compound
+              ? 120
+              : e.compound
+              ? 75
+              : 45,
+        );
+      }
+
+      bool canAdd(
+        WorkoutExercise prescribed, {
+        required bool enforceFamily,
+        required bool enforceFatigue,
+        required bool enforceMuscleCap,
+      }) {
+        if (usedIds.contains(prescribed.stableId)) return false;
+        if (selected.length >= maxExercisesPerDay) return false;
+        if (enforceFamily &&
+            usedFamilies.contains(redundancyFamily(prescribed))) {
+          return false;
+        }
+        if (enforceFatigue &&
+            fatigueTier(prescribed) == FatigueTier.high &&
+            highFatigueCount >= 2) {
+          return false;
+        }
+        if (prescribed.type != 'cardio' && enforceMuscleCap) {
+          final capMuscles = classifySlot(prescribed) ==
+                  MovementSlot.rearDeltUpperBack
+              ? {MuscleGroupKey.hombros}
+              : primaryMuscleKeys(prescribed);
+          for (final m in capMuscles) {
+            if ((directSetsThisDay[m] ?? 0) + prescribed.sets >
+                maxDirectSetsPerMuscle) {
+              return false;
+            }
+          }
+        }
+        final totalSets =
+            selected.fold<int>(0, (s, e) => s + e.sets) + prescribed.sets;
+        if (beginner && totalSets > maxSetsPerDay) return false;
+        final trial = WorkoutDay(
+          dayNumber: dayIndex + 1,
+          title: bp.title,
+          focus: bp.focus,
+          exercises: [...selected, prescribed],
+        );
+        return estimator.minutes(trial) <= profile.minutesPerSession;
+      }
+
+      void addExercise(WorkoutExercise prescribed, {required bool isCoreSlot}) {
+        selected.add(prescribed);
+        usedIds.add(prescribed.stableId);
+        usedFamilies.add(redundancyFamily(prescribed));
+        if (fatigueTier(prescribed) == FatigueTier.high) highFatigueCount++;
+        if (prescribed.type != 'cardio') {
+          for (final m in primaryMuscleKeys(prescribed)) {
+            directSetsThisDay[m] = (directSetsThisDay[m] ?? 0) + prescribed.sets;
+          }
+        }
+        if (isCoreSlot) matchedCoreSlots++;
+      }
+
+      // 2. Rellenar ranuras del blueprint con anti-redundancia y límites de fatiga.
+      for (var s = 0; s < daySlots.length; s++) {
+        final spec = daySlots[s];
+        final candidates = pool.where((e) => spec.matches(classifySlot(e))).toList()
+          ..sort(
+            (a, b) => scoreCandidate(b, spec, seedOffset: dayIndex + s)
+                .compareTo(scoreCandidate(a, spec, seedOffset: dayIndex + s)),
+          );
+        for (final candidate in candidates) {
+          final prescribed = prescribe(candidate);
+          if (canAdd(
+            prescribed,
+            enforceFamily: true,
+            enforceFatigue: true,
+            enforceMuscleCap: true,
+          )) {
+            addExercise(prescribed, isCoreSlot: spec.isCoreRegion);
+            break;
+          }
+        }
+      }
+
+      // 3. Respaldo si las limitaciones o un catálogo pequeño dejaron la sesión muy corta.
+      final fallbackTarget = beginner ? 3 : 4;
+      if (selected.length < fallbackTarget) {
+        final fallback = List<WorkoutExercise>.of(pool)
+          ..sort((a, b) {
+            final aRegion = primaryMuscleKeys(a).any(bp.regionMuscles.contains);
+            final bRegion = primaryMuscleKeys(b).any(bp.regionMuscles.contains);
+            if (aRegion != bRegion) return aRegion ? -1 : 1;
+            return scoreCandidate(b, null, seedOffset: dayIndex)
+                .compareTo(scoreCandidate(a, null, seedOffset: dayIndex));
+          });
+        for (final candidate in fallback) {
+          if (selected.length >= fallbackTarget) break;
+          final prescribed = prescribe(candidate);
+          if (canAdd(
+            prescribed,
+            enforceFamily: true,
+            enforceFatigue: true,
+            enforceMuscleCap: true,
+          )) {
+            addExercise(prescribed, isCoreSlot: false);
+          }
+        }
+      }
+
+      // Degradación controlada extrema (solo para catálogos mínimos inyectados).
+      if (selected.length < 2) {
+        final lastResort = List<WorkoutExercise>.of(pool)
+          ..sort(
+            (a, b) => scoreCandidate(b, null, seedOffset: dayIndex)
+                .compareTo(scoreCandidate(a, null, seedOffset: dayIndex)),
+          );
+        for (final candidate in lastResort) {
+          if (selected.length >= 2) break;
+          final prescribed = prescribe(candidate);
+          if (canAdd(
+            prescribed,
+            enforceFamily: false,
+            enforceFatigue: false,
+            enforceMuscleCap: false,
+          )) {
+            addExercise(prescribed, isCoreSlot: false);
+          }
+        }
+      }
+
+      // Evitar exactamente el mismo conjunto de ejercicios que el día anterior.
+      if (previousIds.isNotEmpty &&
+          selected.length > 1 &&
+          selected.map((e) => e.stableId).toSet().length == previousIds.length &&
+          selected.every((e) => previousIds.contains(e.stableId))) {
+        final alt = pool
+            .where((e) => !usedIds.contains(e.stableId))
+            .where((e) => !usedFamilies.contains(redundancyFamily(e)))
+            .map(prescribe)
+            .where((e) {
+              final trial = WorkoutDay(
+                dayNumber: dayIndex + 1,
+                title: bp.title,
+                focus: bp.focus,
+                exercises: [...selected.take(selected.length - 1), e],
+              );
+              return estimator.minutes(trial) <= profile.minutesPerSession &&
+                  (!beginner ||
+                      trial.exercises.fold<int>(0, (s, x) => s + x.sets) <=
+                          maxSetsPerDay);
+            })
+            .firstOrNull;
+        if (alt != null) {
+          selected[selected.length - 1] = alt;
+        } else {
+          selected.removeLast();
+        }
+      }
+
+      // 4. Orden intra-sesión (NSCA / ACSM):
+      //    compuestos (prioritario → alta fatiga → moderada) → aislamientos → cardio.
+      selected.sort((a, b) {
+        final orderA = a.type == 'cardio' ? 2 : (a.compound ? 0 : 1);
+        final orderB = b.type == 'cardio' ? 2 : (b.compound ? 0 : 1);
+        if (orderA != orderB) return orderA.compareTo(orderB);
+
+        final aPrio = primaryMuscleKeys(a).any(priorities.contains);
+        final bPrio = primaryMuscleKeys(b).any(priorities.contains);
+        if (orderA < 2 && aPrio != bPrio) return aPrio ? -1 : 1;
+
+        if (orderA == 0) {
+          final fatA = fatigueTier(a) == FatigueTier.high ? 0 : 1;
+          final fatB = fatigueTier(b) == FatigueTier.high ? 0 : 1;
+          if (fatA != fatB) return fatA.compareTo(fatB);
+        }
+        return 0;
+      });
+
+      if (selected.isEmpty) {
+        throw StateError(
+          'El tiempo disponible no permite una sesión compatible.',
+        );
+      }
+
+      // Solo etiquetar como "Sesión adaptada" si las limitaciones dejaron sin cubrir la región central.
+      final useAdaptedTitle =
+          profile.limitations.trim().isNotEmpty &&
+          totalCoreSlots > 0 &&
+          matchedCoreSlots == 0;
+      final title = useAdaptedTitle
+          ? 'Sesión adaptada ${dayIndex + 1}'
+          : bp.title;
+      final focus = useAdaptedTitle ? profile.goal : bp.focus;
+
+      days.add(
+        WorkoutDay(
+          dayNumber: dayIndex + 1,
+          title: title,
+          focus: focus,
+          exercises: selected,
+        ),
+      );
+
+      for (final e in selected) {
+        weeklyExerciseCount[e.stableId] =
+            (weeklyExerciseCount[e.stableId] ?? 0) + 1;
+        final fam = redundancyFamily(e);
+        weeklyFamilyCount[fam] = (weeklyFamilyCount[fam] ?? 0) + 1;
+      }
+    }
+
+    final now = clock();
+    final plan = WorkoutPlan(
+      name: 'Rutina personalizada inicial',
+      goal: profile.goal,
+      createdAt: now,
+      startDate: now,
+      days: days,
+      plannedMinutes: profile.minutesPerSession,
+      source: 'rules',
+      isDemo: false,
+      changeReason:
+          'Plan inicial con distribución ${splitType.displayName} según evaluación',
+    );
+    final issues = WorkoutPlanValidator(
+      catalog,
+    ).validate(plan, profile: profile);
+    if (issues.isNotEmpty) throw StateError(issues.join('\n'));
+    return plan;
+  }
+
+  WorkoutDay _buildRecoveryDay({
+    required int dayNumber,
+    required _DayBlueprint blueprint,
+    required List<WorkoutExercise> pool,
+    required TrainingProfile profile,
+    required bool noCardio,
+    required Set<String> previousIds,
+    required WorkoutDurationEstimator estimator,
+    required bool isGym,
+  }) {
+    final selected = <WorkoutExercise>[];
+    final usedIds = <String>{};
+    final usedFamilies = <String>{};
+
+    WorkoutExercise prescribeRecovery(WorkoutExercise e) {
+      if (e.type == 'cardio') {
+        final targetMinutes = profile.minutesPerSession >= 45 ? 10 : 5;
+        return e.copyWith(
+          sets: 1,
+          targetMin: targetMinutes,
+          targetMax: targetMinutes,
+          restSeconds: 0,
+        );
+      }
+      return e.copyWith(
+        sets: 2,
+        targetMin: 12,
+        targetMax: 15,
+        targetRir: 3,
+        restSeconds: 45,
+      );
+    }
+
+    bool fits(WorkoutExercise prescribed) {
+      if (usedIds.contains(prescribed.stableId)) return false;
+      if (usedFamilies.contains(redundancyFamily(prescribed))) return false;
+      final trial = WorkoutDay(
+        dayNumber: dayNumber,
+        title: blueprint.title,
+        focus: blueprint.focus,
+        exercises: [...selected, prescribed],
+      );
+      return estimator.minutes(trial) <= profile.minutesPerSession;
+    }
+
+    void add(WorkoutExercise prescribed) {
+      selected.add(prescribed);
+      usedIds.add(prescribed.stableId);
+      usedFamilies.add(redundancyFamily(prescribed));
+    }
+
+    int scoreLowFatigue(WorkoutExercise e) {
+      var score = 0;
+      if (e.catalogId != null && e.catalogId!.startsWith('ex_')) score += 6;
+      if (e.mediaStatus == 'video') score += 4;
+      if (e.type == 'cardio') {
+        if (_gentleCardioIds.contains(e.id)) score += 30;
+        if (e.id == 'treadmill_run') score -= 25;
+      } else {
+        if (isGym && e.equipment == 'bodyweight') score -= 12;
+        if (classifySlot(e) == MovementSlot.core) score += 20;
+        if (classifySlot(e) == MovementSlot.rearDeltUpperBack) score += 10;
+      }
+      if (previousIds.contains(e.stableId)) score -= 30;
+      return score;
+    }
+
+    // 1. Hasta 2 ejercicios suaves de core / movilidad / estabilidad.
+    final mobilityPool =
+        pool
+            .where((e) => e.type != 'cardio' && fatigueTier(e) == FatigueTier.low)
+            .where(
+              (e) => {
+                MovementSlot.core,
+                MovementSlot.rearDeltUpperBack,
+                MovementSlot.calves,
+                MovementSlot.backIsolation,
+              }.contains(classifySlot(e)),
+            )
+            .toList()
+          ..sort((a, b) {
+            final diff = scoreLowFatigue(b).compareTo(scoreLowFatigue(a));
+            return diff != 0 ? diff : pool.indexOf(a).compareTo(pool.indexOf(b));
+          });
+
+    for (final candidate in mobilityPool) {
+      if (selected.length >= 2) break;
+      final prescribed = prescribeRecovery(candidate);
+      if (fits(prescribed)) add(prescribed);
+    }
+
+    // 2. Actividad cardiovascular ligera (si está permitida y hay espacio).
+    if (!noCardio) {
+      final cardioPool = pool.where((e) => e.type == 'cardio').toList()
+        ..sort((a, b) {
+          final diff = scoreLowFatigue(b).compareTo(scoreLowFatigue(a));
+          return diff != 0 ? diff : pool.indexOf(a).compareTo(pool.indexOf(b));
+        });
+      for (final candidate in cardioPool) {
+        final prescribed = prescribeRecovery(candidate);
+        if (fits(prescribed)) {
+          add(prescribed);
+          break;
+        }
+      }
+    }
+
+    // 3. Respaldo de baja fatiga si el pool (por ejemplo, por lesión o catálogo mínimo) es muy reducido.
+    if (selected.isEmpty) {
+      final safeFallback = pool.where((e) => fatigueTier(e) == FatigueTier.low).toList()
+        ..sort((a, b) => scoreLowFatigue(b).compareTo(scoreLowFatigue(a)));
+      final list = safeFallback.isNotEmpty ? safeFallback : pool;
+      for (final candidate in list) {
+        final prescribed = prescribeRecovery(candidate);
+        if (fits(prescribed)) {
+          add(prescribed);
+          if (selected.length >= 2) break;
+        }
+      }
+    }
+
+    if (selected.isEmpty) {
+      throw StateError(
+        'El tiempo disponible no permite una sesión de recuperación compatible.',
+      );
+    }
+
+    // Asegurar orden compound -> isolation -> cardio también en el día de recuperación.
+    selected.sort(
+      (a, b) => (a.type == 'cardio' ? 2 : (a.compound ? 0 : 1)).compareTo(
+        b.type == 'cardio' ? 2 : (b.compound ? 0 : 1),
+      ),
+    );
+
+    return WorkoutDay(
+      dayNumber: dayNumber,
+      title: blueprint.title,
+      focus: blueprint.focus,
+      exercises: selected,
+    );
+  }
+
+  static List<_DayBlueprint> _blueprintsFor(SplitType type) {
+    const quadComp = _SlotSpec(
+      {MovementSlot.quadCompound},
+      targetMuscles: {MuscleGroupKey.cuadriceps, MuscleGroupKey.gluteos},
+      isCompoundSlot: true,
+      preferSquatPattern: true,
+    );
+    const hingeComp = _SlotSpec(
+      {MovementSlot.hingeCompound, MovementSlot.gluteThrust},
+      targetMuscles: {MuscleGroupKey.isquiotibiales, MuscleGroupKey.gluteos},
+      isCompoundSlot: true,
+    );
+    const gluteOrHinge = _SlotSpec(
+      {MovementSlot.gluteThrust, MovementSlot.hingeCompound},
+      targetMuscles: {MuscleGroupKey.gluteos, MuscleGroupKey.isquiotibiales},
+      isCompoundSlot: true,
+    );
+    const quadIso = _SlotSpec(
+      {MovementSlot.quadIsolation},
+      targetMuscles: {MuscleGroupKey.cuadriceps},
+    );
+    const postIso = _SlotSpec(
+      {MovementSlot.posteriorIsolation},
+      targetMuscles: {MuscleGroupKey.isquiotibiales, MuscleGroupKey.gluteos},
+    );
+    const calvesSlot = _SlotSpec(
+      {MovementSlot.calves},
+      targetMuscles: {MuscleGroupKey.pantorrillas},
+      isCoreRegion: false,
+    );
+    const chestFlat = _SlotSpec(
+      {MovementSlot.chestHorizontalCompound},
+      targetMuscles: {MuscleGroupKey.pecho},
+      isCompoundSlot: true,
+    );
+    const chestIncline = _SlotSpec(
+      {MovementSlot.chestInclineCompound},
+      targetMuscles: {MuscleGroupKey.pecho},
+      isCompoundSlot: true,
+    );
+    const chestIso = _SlotSpec(
+      {MovementSlot.chestIsolation},
+      targetMuscles: {MuscleGroupKey.pecho},
+    );
+    const anyChestComp = _SlotSpec(
+      {
+        MovementSlot.chestHorizontalCompound,
+        MovementSlot.chestInclineCompound,
+      },
+      preferred: MovementSlot.chestHorizontalCompound,
+      targetMuscles: {MuscleGroupKey.pecho},
+      isCompoundSlot: true,
+    );
+    const vertPull = _SlotSpec(
+      {MovementSlot.verticalPullCompound},
+      targetMuscles: {MuscleGroupKey.espalda},
+      isCompoundSlot: true,
+    );
+    const horizPull = _SlotSpec(
+      {MovementSlot.horizontalPullCompound},
+      targetMuscles: {MuscleGroupKey.espalda},
+      isCompoundSlot: true,
+    );
+    const backIso = _SlotSpec(
+      {MovementSlot.backIsolation},
+      targetMuscles: {MuscleGroupKey.espalda},
+    );
+    const anyBackCompVertPref = _SlotSpec(
+      {MovementSlot.verticalPullCompound, MovementSlot.horizontalPullCompound},
+      preferred: MovementSlot.verticalPullCompound,
+      targetMuscles: {MuscleGroupKey.espalda},
+      isCompoundSlot: true,
+    );
+    const anyBackCompHorizPref = _SlotSpec(
+      {MovementSlot.horizontalPullCompound, MovementSlot.verticalPullCompound},
+      preferred: MovementSlot.horizontalPullCompound,
+      targetMuscles: {MuscleGroupKey.espalda},
+      isCompoundSlot: true,
+    );
+    const rearDelt = _SlotSpec(
+      {MovementSlot.rearDeltUpperBack},
+      targetMuscles: {MuscleGroupKey.hombros, MuscleGroupKey.espalda},
+    );
+    const vertPush = _SlotSpec(
+      {MovementSlot.verticalPushCompound},
+      targetMuscles: {MuscleGroupKey.hombros},
+      isCompoundSlot: true,
+    );
+    const latDelt = _SlotSpec(
+      {MovementSlot.lateralDelt},
+      targetMuscles: {MuscleGroupKey.hombros},
+    );
+    const anyShoulder = _SlotSpec(
+      {
+        MovementSlot.lateralDelt,
+        MovementSlot.verticalPushCompound,
+      },
+      preferred: MovementSlot.lateralDelt,
+      targetMuscles: {MuscleGroupKey.hombros},
+    );
+    const bicepsSlot = _SlotSpec(
+      {MovementSlot.biceps},
+      targetMuscles: {MuscleGroupKey.biceps},
+    );
+    const tricepsSlot = _SlotSpec(
+      {MovementSlot.triceps},
+      targetMuscles: {MuscleGroupKey.triceps},
+    );
+    const coreSlot = _SlotSpec(
+      {MovementSlot.core},
+      targetMuscles: {MuscleGroupKey.core},
+      isCoreRegion: false,
+    );
+
+    const upperExtras = <MuscleGroupKey, List<_SlotSpec>>{
+      MuscleGroupKey.pecho: [chestIso],
+      MuscleGroupKey.espalda: [backIso],
+      MuscleGroupKey.hombros: [latDelt],
+      MuscleGroupKey.biceps: [bicepsSlot],
+      MuscleGroupKey.triceps: [tricepsSlot],
+    };
+
+    const lowerExtras = <MuscleGroupKey, List<_SlotSpec>>{
+      MuscleGroupKey.cuadriceps: [quadIso],
+      MuscleGroupKey.isquiotibiales: [postIso],
+      MuscleGroupKey.gluteos: [gluteOrHinge, postIso],
+      MuscleGroupKey.pantorrillas: [calvesSlot],
+    };
+
+    const fullBodyExtras = <MuscleGroupKey, List<_SlotSpec>>{
+      ...upperExtras,
+      ...lowerExtras,
+      MuscleGroupKey.core: [coreSlot],
+    };
+
+    return switch (type) {
+      SplitType.fullBody1 => const [
+        _DayBlueprint(
+          title: 'Cuerpo completo',
+          focus: 'Cuádriceps, espalda, pecho, cadena posterior y core',
+          regionMuscles: {
+            MuscleGroupKey.cuadriceps,
+            MuscleGroupKey.espalda,
+            MuscleGroupKey.pecho,
+            MuscleGroupKey.isquiotibiales,
+            MuscleGroupKey.gluteos,
+            MuscleGroupKey.hombros,
+            MuscleGroupKey.core,
+          },
+          slots: [
+            quadComp,
+            anyBackCompVertPref,
+            anyChestComp,
+            hingeComp,
+            latDelt,
+            coreSlot,
+          ],
+          extraPrioritySlots: fullBodyExtras,
+        ),
+      ],
+      SplitType.fullBodyAB => const [
+        _DayBlueprint(
+          title: 'Cuerpo completo A',
+          focus: 'Rodilla dominante, empuje horizontal, tracción y core',
+          regionMuscles: {
+            MuscleGroupKey.cuadriceps,
+            MuscleGroupKey.pecho,
+            MuscleGroupKey.espalda,
+            MuscleGroupKey.gluteos,
+            MuscleGroupKey.hombros,
+            MuscleGroupKey.triceps,
+            MuscleGroupKey.core,
+          },
+          slots: [
+            quadComp,
+            chestFlat,
+            anyBackCompVertPref,
+            postIso,
+            coreSlot,
+            latDelt,
+            tricepsSlot,
+          ],
+          extraPrioritySlots: fullBodyExtras,
+        ),
+        _DayBlueprint(
+          title: 'Cuerpo completo B',
+          focus: 'Cadena posterior, empuje inclinado, tracción horizontal y bíceps',
+          regionMuscles: {
+            MuscleGroupKey.isquiotibiales,
+            MuscleGroupKey.gluteos,
+            MuscleGroupKey.pecho,
+            MuscleGroupKey.espalda,
+            MuscleGroupKey.hombros,
+            MuscleGroupKey.biceps,
+            MuscleGroupKey.pantorrillas,
+          },
+          slots: [
+            hingeComp,
+            anyBackCompHorizPref,
+            chestIncline,
+            quadIso,
+            latDelt,
+            bicepsSlot,
+            calvesSlot,
+          ],
+          extraPrioritySlots: fullBodyExtras,
+        ),
+      ],
+      SplitType.fullBodyABC => const [
+        _DayBlueprint(
+          title: 'Cuerpo completo A',
+          focus: 'Cuádriceps, empuje horizontal, tracción vertical y core',
+          regionMuscles: {
+            MuscleGroupKey.cuadriceps,
+            MuscleGroupKey.pecho,
+            MuscleGroupKey.espalda,
+            MuscleGroupKey.hombros,
+            MuscleGroupKey.core,
+          },
+          slots: [
+            quadComp,
+            anyBackCompVertPref,
+            chestFlat,
+            postIso,
+            coreSlot,
+            latDelt,
+            tricepsSlot,
+          ],
+          extraPrioritySlots: fullBodyExtras,
+        ),
+        _DayBlueprint(
+          title: 'Cuerpo completo B',
+          focus: 'Cadena posterior, tracción horizontal, empuje vertical y bíceps',
+          regionMuscles: {
+            MuscleGroupKey.isquiotibiales,
+            MuscleGroupKey.gluteos,
+            MuscleGroupKey.espalda,
+            MuscleGroupKey.hombros,
+            MuscleGroupKey.biceps,
+            MuscleGroupKey.pantorrillas,
+          },
+          slots: [
+            hingeComp,
+            anyBackCompHorizPref,
+            vertPush,
+            quadIso,
+            bicepsSlot,
+            calvesSlot,
+            coreSlot,
+          ],
+          extraPrioritySlots: fullBodyExtras,
+        ),
+        _DayBlueprint(
+          title: 'Cuerpo completo C',
+          focus: 'Glúteos, empuje inclinado, espalda alta y brazos',
+          regionMuscles: {
+            MuscleGroupKey.gluteos,
+            MuscleGroupKey.cuadriceps,
+            MuscleGroupKey.pecho,
+            MuscleGroupKey.espalda,
+            MuscleGroupKey.hombros,
+            MuscleGroupKey.biceps,
+            MuscleGroupKey.triceps,
+          },
+          slots: [
+            quadComp,
+            chestIncline,
+            anyBackCompVertPref,
+            rearDelt,
+            tricepsSlot,
+            bicepsSlot,
+            coreSlot,
+          ],
+          extraPrioritySlots: fullBodyExtras,
+        ),
+      ],
+      SplitType.pushLegsPull => const [
+        _DayBlueprint(
+          title: 'Empuje',
+          focus: 'Pecho, hombros y tríceps',
+          regionMuscles: {
+            MuscleGroupKey.pecho,
+            MuscleGroupKey.hombros,
+            MuscleGroupKey.triceps,
+          },
+          slots: [
+            chestFlat,
+            chestIncline,
+            vertPush,
+            latDelt,
+            tricepsSlot,
+            chestIso,
+          ],
+          extraPrioritySlots: {
+            MuscleGroupKey.pecho: [chestIso],
+            MuscleGroupKey.hombros: [latDelt],
+            MuscleGroupKey.triceps: [tricepsSlot],
+          },
+        ),
+        _DayBlueprint(
+          title: 'Pierna completa',
+          focus: 'Cuádriceps, isquiotibiales, glúteos y pantorrillas',
+          regionMuscles: _lowerMuscles,
+          slots: [
+            quadComp,
+            hingeComp,
+            quadIso,
+            postIso,
+            calvesSlot,
+            coreSlot,
+          ],
+          extraPrioritySlots: lowerExtras,
+        ),
+        _DayBlueprint(
+          title: 'Tirón y core',
+          focus: 'Espalda, deltoide posterior, bíceps y abdomen',
+          regionMuscles: {
+            MuscleGroupKey.espalda,
+            MuscleGroupKey.hombros,
+            MuscleGroupKey.biceps,
+            MuscleGroupKey.core,
+          },
+          slots: [
+            vertPull,
+            horizPull,
+            rearDelt,
+            bicepsSlot,
+            coreSlot,
+            backIso,
+          ],
+          extraPrioritySlots: {
+            MuscleGroupKey.espalda: [backIso],
+            MuscleGroupKey.biceps: [bicepsSlot],
+            MuscleGroupKey.core: [coreSlot],
+          },
+        ),
+      ],
+      SplitType.upperLower => const [
+        _DayBlueprint(
+          title: 'Torso A',
+          focus: 'Pecho, espalda, hombros y tríceps',
+          regionMuscles: _upperMuscles,
+          slots: [
+            chestFlat,
+            vertPull,
+            vertPush,
+            horizPull,
+            tricepsSlot,
+            latDelt,
+          ],
+          extraPrioritySlots: upperExtras,
+        ),
+        _DayBlueprint(
+          title: 'Pierna A',
+          focus: 'Cuádriceps, cadena posterior y pantorrillas',
+          regionMuscles: _lowerMuscles,
+          slots: [
+            quadComp,
+            hingeComp,
+            quadIso,
+            postIso,
+            calvesSlot,
+            coreSlot,
+          ],
+          extraPrioritySlots: lowerExtras,
+        ),
+        _DayBlueprint(
+          title: 'Torso B',
+          focus: 'Espalda, pecho inclinado, deltoide posterior y bíceps',
+          regionMuscles: _upperMuscles,
+          slots: [
+            horizPull,
+            chestIncline,
+            vertPull,
+            rearDelt,
+            bicepsSlot,
+            chestIso,
+          ],
+          extraPrioritySlots: upperExtras,
+        ),
+        _DayBlueprint(
+          title: 'Pierna B',
+          focus: 'Glúteos, isquiotibiales, cuádriceps y abdomen',
+          regionMuscles: {
+            ..._lowerMuscles,
+            MuscleGroupKey.core,
+          },
+          slots: [
+            gluteOrHinge,
+            quadComp,
+            postIso,
+            quadIso,
+            coreSlot,
+            calvesSlot,
+          ],
+          extraPrioritySlots: lowerExtras,
+        ),
+      ],
+      SplitType.pplUpperLower => const [
+        _DayBlueprint(
+          title: 'Empuje',
+          focus: 'Pecho, hombros y tríceps',
+          regionMuscles: {
+            MuscleGroupKey.pecho,
+            MuscleGroupKey.hombros,
+            MuscleGroupKey.triceps,
+          },
+          slots: [
+            chestFlat,
+            chestIncline,
+            vertPush,
+            latDelt,
+            tricepsSlot,
+            chestIso,
+          ],
+          extraPrioritySlots: {
+            MuscleGroupKey.pecho: [chestIso],
+            MuscleGroupKey.hombros: [latDelt],
+            MuscleGroupKey.triceps: [tricepsSlot],
+          },
+        ),
+        _DayBlueprint(
+          title: 'Tirón',
+          focus: 'Espalda, deltoide posterior y bíceps',
+          regionMuscles: {
+            MuscleGroupKey.espalda,
+            MuscleGroupKey.hombros,
+            MuscleGroupKey.biceps,
+          },
+          slots: [
+            horizPull,
+            vertPull,
+            rearDelt,
+            bicepsSlot,
+            coreSlot,
+            backIso,
+          ],
+          extraPrioritySlots: {
+            MuscleGroupKey.espalda: [backIso],
+            MuscleGroupKey.biceps: [bicepsSlot],
+          },
+        ),
+        _DayBlueprint(
+          title: 'Pierna A',
+          focus: 'Cuádriceps, cadena posterior y pantorrillas',
+          regionMuscles: _lowerMuscles,
+          slots: [
+            quadComp,
+            hingeComp,
+            quadIso,
+            postIso,
+            calvesSlot,
+            coreSlot,
+          ],
+          extraPrioritySlots: lowerExtras,
+        ),
+        _DayBlueprint(
+          title: 'Torso',
+          focus: 'Tren superior equilibrado (fuerza e hipertrofia)',
+          regionMuscles: _upperMuscles,
+          slots: [
+            chestIncline,
+            horizPull,
+            vertPull,
+            anyShoulder,
+            tricepsSlot,
+            bicepsSlot,
+          ],
+          extraPrioritySlots: upperExtras,
+        ),
+        _DayBlueprint(
+          title: 'Pierna B',
+          focus: 'Glúteos, isquiotibiales, cuádriceps y abdomen',
+          regionMuscles: {
+            ..._lowerMuscles,
+            MuscleGroupKey.core,
+          },
+          slots: [
+            gluteOrHinge,
+            quadComp,
+            postIso,
+            quadIso,
+            coreSlot,
+            calvesSlot,
+          ],
+          extraPrioritySlots: lowerExtras,
+        ),
+      ],
+      SplitType.pplX2 => const [
+        _DayBlueprint(
+          title: 'Empuje A',
+          focus: 'Pecho plano, hombro y tríceps',
+          regionMuscles: {
+            MuscleGroupKey.pecho,
+            MuscleGroupKey.hombros,
+            MuscleGroupKey.triceps,
+          },
+          slots: [
+            chestFlat,
+            chestIncline,
+            vertPush,
+            latDelt,
+            tricepsSlot,
+            chestIso,
+          ],
+          extraPrioritySlots: {
+            MuscleGroupKey.pecho: [chestIso],
+            MuscleGroupKey.hombros: [latDelt],
+            MuscleGroupKey.triceps: [tricepsSlot],
+          },
+        ),
+        _DayBlueprint(
+          title: 'Tirón A',
+          focus: 'Espalda (amplitud y densidad), deltoide posterior y bíceps',
+          regionMuscles: {
+            MuscleGroupKey.espalda,
+            MuscleGroupKey.hombros,
+            MuscleGroupKey.biceps,
+          },
+          slots: [
+            vertPull,
+            horizPull,
+            rearDelt,
+            bicepsSlot,
+            coreSlot,
+            backIso,
+          ],
+          extraPrioritySlots: {
+            MuscleGroupKey.espalda: [backIso],
+            MuscleGroupKey.biceps: [bicepsSlot],
+          },
+        ),
+        _DayBlueprint(
+          title: 'Pierna A',
+          focus: 'Cuádriceps, cadena posterior y pantorrillas',
+          regionMuscles: _lowerMuscles,
+          slots: [
+            quadComp,
+            hingeComp,
+            quadIso,
+            postIso,
+            calvesSlot,
+            coreSlot,
+          ],
+          extraPrioritySlots: lowerExtras,
+        ),
+        _DayBlueprint(
+          title: 'Empuje B',
+          focus: 'Pecho inclinado, deltoide lateral y tríceps',
+          regionMuscles: {
+            MuscleGroupKey.pecho,
+            MuscleGroupKey.hombros,
+            MuscleGroupKey.triceps,
+          },
+          slots: [
+            chestIncline,
+            chestFlat,
+            latDelt,
+            chestIso,
+            tricepsSlot,
+            vertPush,
+          ],
+          extraPrioritySlots: {
+            MuscleGroupKey.pecho: [chestIso],
+            MuscleGroupKey.hombros: [latDelt],
+            MuscleGroupKey.triceps: [tricepsSlot],
+          },
+        ),
+        _DayBlueprint(
+          title: 'Tirón B',
+          focus: 'Espalda (grosor), trapecio/posterior y bíceps',
+          regionMuscles: {
+            MuscleGroupKey.espalda,
+            MuscleGroupKey.hombros,
+            MuscleGroupKey.biceps,
+          },
+          slots: [
+            horizPull,
+            vertPull,
+            rearDelt,
+            bicepsSlot,
+            coreSlot,
+            backIso,
+          ],
+          extraPrioritySlots: {
+            MuscleGroupKey.espalda: [backIso],
+            MuscleGroupKey.biceps: [bicepsSlot],
+          },
+        ),
+        _DayBlueprint(
+          title: 'Pierna B',
+          focus: 'Glúteos, isquiotibiales, cuádriceps y abdomen',
+          regionMuscles: {
+            ..._lowerMuscles,
+            MuscleGroupKey.core,
+          },
+          slots: [
+            gluteOrHinge,
+            quadComp,
+            postIso,
+            quadIso,
+            coreSlot,
+            calvesSlot,
+          ],
+          extraPrioritySlots: lowerExtras,
+        ),
+      ],
+      SplitType.pplRecoveryPpl => const [
+        _DayBlueprint(
+          title: 'Empuje A',
+          focus: 'Pecho plano, hombro y tríceps',
+          regionMuscles: {
+            MuscleGroupKey.pecho,
+            MuscleGroupKey.hombros,
+            MuscleGroupKey.triceps,
+          },
+          slots: [
+            chestFlat,
+            chestIncline,
+            vertPush,
+            latDelt,
+            tricepsSlot,
+            chestIso,
+          ],
+          extraPrioritySlots: {
+            MuscleGroupKey.pecho: [chestIso],
+            MuscleGroupKey.hombros: [latDelt],
+            MuscleGroupKey.triceps: [tricepsSlot],
+          },
+        ),
+        _DayBlueprint(
+          title: 'Tirón A',
+          focus: 'Espalda (amplitud y densidad), deltoide posterior y bíceps',
+          regionMuscles: {
+            MuscleGroupKey.espalda,
+            MuscleGroupKey.hombros,
+            MuscleGroupKey.biceps,
+          },
+          slots: [
+            vertPull,
+            horizPull,
+            rearDelt,
+            bicepsSlot,
+            coreSlot,
+            backIso,
+          ],
+          extraPrioritySlots: {
+            MuscleGroupKey.espalda: [backIso],
+            MuscleGroupKey.biceps: [bicepsSlot],
+          },
+        ),
+        _DayBlueprint(
+          title: 'Pierna A',
+          focus: 'Cuádriceps, cadena posterior y pantorrillas',
+          regionMuscles: _lowerMuscles,
+          slots: [
+            quadComp,
+            hingeComp,
+            quadIso,
+            postIso,
+            calvesSlot,
+            coreSlot,
+          ],
+          extraPrioritySlots: lowerExtras,
+        ),
+        _DayBlueprint(
+          title: 'Recuperación activa y core',
+          focus: 'Movilidad, estabilidad de core y actividad ligera',
+          regionMuscles: {MuscleGroupKey.core, MuscleGroupKey.cardio},
+          slots: [coreSlot],
+          isRecoveryDay: true,
+        ),
+        _DayBlueprint(
+          title: 'Empuje B',
+          focus: 'Pecho inclinado, deltoide lateral y tríceps',
+          regionMuscles: {
+            MuscleGroupKey.pecho,
+            MuscleGroupKey.hombros,
+            MuscleGroupKey.triceps,
+          },
+          slots: [
+            chestIncline,
+            chestFlat,
+            latDelt,
+            chestIso,
+            tricepsSlot,
+            vertPush,
+          ],
+          extraPrioritySlots: {
+            MuscleGroupKey.pecho: [chestIso],
+            MuscleGroupKey.hombros: [latDelt],
+            MuscleGroupKey.triceps: [tricepsSlot],
+          },
+        ),
+        _DayBlueprint(
+          title: 'Tirón B',
+          focus: 'Espalda (grosor), trapecio/posterior y bíceps',
+          regionMuscles: {
+            MuscleGroupKey.espalda,
+            MuscleGroupKey.hombros,
+            MuscleGroupKey.biceps,
+          },
+          slots: [
+            horizPull,
+            vertPull,
+            rearDelt,
+            bicepsSlot,
+            coreSlot,
+            backIso,
+          ],
+          extraPrioritySlots: {
+            MuscleGroupKey.espalda: [backIso],
+            MuscleGroupKey.biceps: [bicepsSlot],
+          },
+        ),
+        _DayBlueprint(
+          title: 'Pierna B',
+          focus: 'Glúteos, isquiotibiales, cuádriceps y abdomen',
+          regionMuscles: {
+            ..._lowerMuscles,
+            MuscleGroupKey.core,
+          },
+          slots: [
+            gluteOrHinge,
+            quadComp,
+            postIso,
+            quadIso,
+            coreSlot,
+            calvesSlot,
+          ],
+          extraPrioritySlots: lowerExtras,
+        ),
+      ],
+    };
+  }
+}
