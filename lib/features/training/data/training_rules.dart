@@ -28,8 +28,79 @@ class WorkoutDurationEstimator {
   int minutes(WorkoutDay day) => (daySeconds(day) / 60).ceil();
 }
 
+bool painReport(String text) =>
+    RegExp(
+      r'\b(duele\w*|duelen|me duele|me dolio|esguince|desgarro|no puedo levantar|no puedo mover|no puedo cargar|me operaron|dolor\w*|molest\w*|lesion\w*|lastim\w*|pinchazo\w*|operad\w*|cirugia|fractura\w*|tendinitis|hernia\w*|inflam\w*|no puedo hacer|tengo prohibido)\b',
+    ).hasMatch(
+      normalized(text).replaceAll(
+        RegExp(r'\b(sin|no tengo) (dolor|molestias|lesiones)\b'),
+        '',
+      ),
+    );
+
 bool allowedExercise(WorkoutExercise e, TrainingProfile profile) {
-  final limitations = normalized(profile.limitations);
+  final limitations = normalized(profile.limitations).trim();
+  final pattern = e.movementPattern ?? '';
+  final muscles = normalized(
+    [
+      e.name,
+      e.muscleGroup,
+      ...e.primaryMuscles,
+      ...e.secondaryMuscles,
+    ].join(' '),
+  );
+  final upper =
+      RegExp('push|pull|elbow|shoulder|shrug').hasMatch(pattern) ||
+      RegExp(
+        'pecho|brazo|biceps|triceps|hombro|deltoide|dorsal',
+      ).hasMatch(muscles);
+  final lower =
+      RegExp(
+        'squat|lunge|knee|hip_|hinge|plantar|cardio|ankle',
+      ).hasMatch(pattern) ||
+      RegExp('pierna|glute|cuadriceps|pantorrilla|isquio').hasMatch(muscles);
+  if (limitations.isNotEmpty &&
+      ![
+        'ninguna',
+        'ninguno',
+        'ninguna indicada',
+        'sin limitaciones',
+        'no',
+        'sin lesiones',
+      ].contains(limitations)) {
+    for (final part in limitations.split(RegExp(r'[,;\n]+'))) {
+      if (part.trim().isEmpty) continue;
+      if (RegExp(
+        'fractura|cirugia|operad|agud|intens|severo|hernia|desgarro|esguince|postoperatorio|prohibid|no puedo|evitar|cervical',
+      ).hasMatch(part)) {
+        return false;
+      }
+      final arm = RegExp(
+        'hombro|manguito|codo|muneca|brazo|mano|clavicula|pectoral',
+      ).hasMatch(part);
+      final leg = RegExp(
+        r'rodilla|menisco|rotula|tobillo|cadera|pierna|pie\b|talon|femoral|cuadriceps|gluteo|isquio',
+      ).hasMatch(part);
+      final spine = RegExp('lumbar|espalda|columna|lumbalgia').hasMatch(part);
+      if ((!arm && !leg && !spine) ||
+          (arm &&
+              (upper ||
+                  e.equipment == 'barbell' ||
+                  e.equipment == 'dumbbell')) ||
+          (leg && lower)) {
+        return false;
+      }
+      if (spine &&
+          (RegExp(
+                'hinge|core_flexion|core_rotation|vertical_push|shrug',
+              ).hasMatch(pattern) ||
+              RegExp(
+                'hiperextension|superman|barra|smith',
+              ).hasMatch(muscles))) {
+        return false;
+      }
+    }
+  }
   if (limitations.contains('rodilla') &&
       [
         'squat',
@@ -63,6 +134,7 @@ bool allowedExercise(WorkoutExercise e, TrainingProfile profile) {
   final place = normalized(profile.trainingLocation);
   final home = place.contains('casa') || place.contains('aire libre');
   final preferences = normalized(profile.preferences);
+  if (preferences.contains('sin cardio') && e.type == 'cardio') return false;
   if (preferences.contains('sin mancuernas') && e.equipment == 'dumbbell') {
     return false;
   }

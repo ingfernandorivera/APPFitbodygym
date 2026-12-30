@@ -53,11 +53,22 @@ class TrainingProfileStore {
     return TrainingProfile.fromJson(jsonDecode(value) as Map<String, dynamic>);
   }
 
+  Future<bool> needsReview() async =>
+      (await SharedPreferences.getInstance()).getBool('${_key}_review') ??
+      false;
+  Future<void> requestReview() async {
+    await _checked(
+      (await SharedPreferences.getInstance()).setBool('${_key}_review', true),
+    );
+    changes.value++;
+  }
+
   Future<void> save(TrainingProfile profile) async {
     final key = _key;
     final prefs = await SharedPreferences.getInstance();
     await _checked(prefs.setString(key, jsonEncode(profile.toJson())));
     await _checked(prefs.remove(_draftKey));
+    if (await needsReview()) await _checked(prefs.remove('${key}_review'));
     changes.value++;
   }
 

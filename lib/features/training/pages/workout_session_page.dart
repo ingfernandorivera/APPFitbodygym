@@ -1,3 +1,4 @@
+import '../data/routine_profile.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
@@ -470,7 +471,8 @@ class _WorkoutSessionPageState extends State<WorkoutSessionPage> {
                                 ? '0%'
                                 : '${((completedInputs.length / inputs.length) * 100).round()}%',
                             style: TextStyle(
-                              color: completedInputs.length == inputs.length &&
+                              color:
+                                  completedInputs.length == inputs.length &&
                                       inputs.isNotEmpty
                                   ? const Color(0xFF2ECC71)
                                   : AppColors.brand,
@@ -486,8 +488,10 @@ class _WorkoutSessionPageState extends State<WorkoutSessionPage> {
                         child: LinearProgressIndicator(
                           value: inputs.isEmpty
                               ? 0.0
-                              : (completedInputs.length / inputs.length)
-                                  .clamp(0.0, 1.0),
+                              : (completedInputs.length / inputs.length).clamp(
+                                  0.0,
+                                  1.0,
+                                ),
                           minHeight: 6,
                           backgroundColor: const Color(0xFF26262E),
                           valueColor: AlwaysStoppedAnimation<Color>(
@@ -611,7 +615,10 @@ class _WorkoutSessionPageState extends State<WorkoutSessionPage> {
       color: cardBg,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: border, width: isExpanded && !isCompleted ? 1.5 : 1),
+        side: BorderSide(
+          color: border,
+          width: isExpanded && !isCompleted ? 1.5 : 1,
+        ),
       ),
       child: Column(
         children: [
@@ -640,11 +647,7 @@ class _WorkoutSessionPageState extends State<WorkoutSessionPage> {
                       ),
                     ),
                     child: isCompleted
-                        ? const Icon(
-                            Icons.check,
-                            size: 20,
-                            color: Colors.black,
-                          )
+                        ? const Icon(Icons.check, size: 20, color: Colors.black)
                         : null,
                   ),
                 ),
@@ -689,7 +692,9 @@ class _WorkoutSessionPageState extends State<WorkoutSessionPage> {
                                       vertical: 2,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: AppColors.brand.withValues(alpha: 0.15),
+                                      color: AppColors.brand.withValues(
+                                        alpha: 0.15,
+                                      ),
                                       borderRadius: BorderRadius.circular(5),
                                     ),
                                     child: Text(
@@ -738,8 +743,9 @@ class _WorkoutSessionPageState extends State<WorkoutSessionPage> {
                     behavior: HitTestBehavior.opaque,
                     onTap: () {
                       setState(() {
-                        expandedExerciseId =
-                            expandedExerciseId == ex.stableId ? null : ex.stableId;
+                        expandedExerciseId = expandedExerciseId == ex.stableId
+                            ? null
+                            : ex.stableId;
                       });
                     },
                     child: Row(
@@ -748,7 +754,9 @@ class _WorkoutSessionPageState extends State<WorkoutSessionPage> {
                           child: Text(
                             '${_formatSeconds(ex.restSeconds)} (Descanso entre series)',
                             style: TextStyle(
-                              color: isCompleted ? Colors.white38 : Colors.white70,
+                              color: isCompleted
+                                  ? Colors.white38
+                                  : Colors.white70,
                               fontSize: 13,
                             ),
                           ),
@@ -769,9 +777,7 @@ class _WorkoutSessionPageState extends State<WorkoutSessionPage> {
                   tooltip: 'Iniciar descanso',
                   icon: Icon(
                     Icons.play_arrow_rounded,
-                    color: isCompleted
-                        ? Colors.white38
-                        : AppColors.brand,
+                    color: isCompleted ? Colors.white38 : AppColors.brand,
                     size: 28,
                   ),
                   onPressed: () => startRest(ex.restSeconds, reset: true),
@@ -895,23 +901,43 @@ class _WorkoutSessionPageState extends State<WorkoutSessionPage> {
                       ),
                       TextButton(
                         onPressed: saving || input.sets.any((s) => s.completed)
-                            ? null : () async {
-                            final chosen = await chooseSessionAlternative(
-                              context, widget.day.exercises[inputs.indexOf(input)]);
-                            if (!mounted || chosen == null || saving) return;
-                            setState(() {
-                              input.exercise = chosen.copyWith(
-                                sets: input.sets.length,
-                                targetMin: ex.minReps,
-                                targetMax: ex.maxReps,
-                                restSeconds: ex.restSeconds,
-                              );
-                              for (final set in input.sets) {
-                                set.weight.clear();
-                              }
-                              expandedExerciseId = input.exercise.stableId;
-                            });
-                          },
+                            ? null
+                            : () async {
+                                final chosen = await chooseSessionAlternative(
+                                  context,
+                                  widget.day.exercises[inputs.indexOf(input)],
+                                );
+                                if (!mounted || chosen == null || saving) {
+                                  return;
+                                }
+                                final permitted = await sessionAllowed(
+                                  widget.storageUserId,
+                                  [chosen],
+                                );
+                                if (!mounted || !context.mounted) return;
+                                if (!permitted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                        'Revisá el equipo y las limitaciones con tu entrenador antes de continuar.',
+                                      ),
+                                    ),
+                                  );
+                                  return;
+                                }
+                                setState(() {
+                                  input.exercise = chosen.copyWith(
+                                    sets: input.sets.length,
+                                    targetMin: ex.minReps,
+                                    targetMax: ex.maxReps,
+                                    restSeconds: ex.restSeconds,
+                                  );
+                                  for (final set in input.sets) {
+                                    set.weight.clear();
+                                  }
+                                  expandedExerciseId = input.exercise.stableId;
+                                });
+                              },
                         child: const Text('Ver alternativa'),
                       ),
                       TextButton(

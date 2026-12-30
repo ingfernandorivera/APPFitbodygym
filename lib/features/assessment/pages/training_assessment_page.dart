@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../training/data/routine_profile.dart';
 import '../../training/data/demo_workout_generator.dart';
 import '../../training/data/workout_plan_store.dart';
 import '../data/training_profile_store.dart';
@@ -280,7 +281,8 @@ class _TrainingAssessmentPageState extends State<TrainingAssessmentPage> {
         gender: answers['gender'] as String? ?? 'Hombre',
         goal: answers['goal'] as String? ?? 'Mantenerme activo',
         experience: answers['experience'] as String? ?? 'Principiante',
-        daysPerWeek: int.tryParse(answers['daysPerWeek']?.toString() ?? '3') ?? 3,
+        daysPerWeek:
+            int.tryParse(answers['daysPerWeek']?.toString() ?? '3') ?? 3,
         minutesPerSession:
             int.tryParse(answers['minutesPerSession']?.toString() ?? '45') ??
             45,
@@ -292,10 +294,8 @@ class _TrainingAssessmentPageState extends State<TrainingAssessmentPage> {
         bodyShape: answers['bodyShape'] as String? ?? 'Sin indicar',
         bodyFatEstimate: (answers['bodyFatEstimate'] as num?)?.toDouble(),
         schedule: answers['schedule'] as String? ?? 'Flexible',
-        trainingLocation:
-            answers['trainingLocation'] as String? ?? 'Gimnasio',
-        equipment:
-            answers['equipment'] as String? ?? 'Gimnasio completo',
+        trainingLocation: answers['trainingLocation'] as String? ?? 'Gimnasio',
+        equipment: answers['equipment'] as String? ?? 'Gimnasio completo',
         priorityMuscles: List<String>.from(
           answers['priorityMuscles'] as List? ?? [],
         ),
@@ -308,10 +308,22 @@ class _TrainingAssessmentPageState extends State<TrainingAssessmentPage> {
       try {
         final planStore = WorkoutPlanStore(storageUserId: store.userId);
         if (await planStore.load() == null) {
-          final generated = DemoWorkoutGenerator().generate(profile);
-          await planStore.save(generated);
+          final generated = DemoWorkoutGenerator().generate(
+            (await routineProfile(store))!,
+          );
+          await planStore.save(generated, expectedVersion: 0);
         }
-      } catch (_) {}
+      } catch (_) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                "Evaluación guardada. Revisá tus limitaciones y equipo con el entrenador antes de crear una rutina.",
+              ),
+            ),
+          );
+        }
+      }
       if (!mounted) return;
       setState(() => canLeave = true);
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -369,8 +381,8 @@ class _TrainingAssessmentPageState extends State<TrainingAssessmentPage> {
               child: AssessmentChoice(
                 label: current.key == 'daysPerWeek'
                     ? (option == '1'
-                        ? '1 día por semana'
-                        : '$option días por semana')
+                          ? '1 día por semana'
+                          : '$option días por semana')
                     : current.key == 'minutesPerSession'
                     ? '$option minutos'
                     : option,

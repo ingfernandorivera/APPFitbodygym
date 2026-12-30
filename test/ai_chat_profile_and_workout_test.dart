@@ -1,3 +1,5 @@
+import 'package:fit_body_gym/features/training/data/demo_workout_generator.dart';
+import 'package:fit_body_gym/features/training/data/training_rules.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -42,6 +44,129 @@ Widget app(Widget child) => MaterialApp(
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  const base = TrainingProfile(
+    weightKg: 70,
+    heightCm: 170,
+    age: 27,
+    daysPerWeek: 3,
+    minutesPerSession: 45,
+    experience: 'Principiante',
+    goal: 'Ganar masa muscular',
+    preferences: '',
+    limitations: '',
+    equipment: 'Gimnasio completo',
+  );
+  test(
+    '75 perfiles de tres días incluyen fuerza de piernas, empuje y tirón',
+    () {
+      for (final goal in [
+        'Ganar masa muscular',
+        'Aumentar fuerza',
+        'Bajar grasa',
+        'Mejorar condición física',
+        'Mantenerme activo',
+      ]) {
+        for (final level in ['Principiante', 'Intermedio', 'Avanzado']) {
+          for (final duration in [30, 45, 60, 75, 90]) {
+            final profile = base.copyWith(
+              goal: goal,
+              experience: level,
+              minutesPerSession: duration,
+            );
+            final plan = DemoWorkoutGenerator().generate(profile);
+            final patterns = plan.days
+                .expand((d) => d.exercises)
+                .map((e) => e.movementPattern)
+                .join(' ');
+            expect(patterns, matches(RegExp('squat|lunge|knee|hip_|hinge')));
+            expect(patterns, contains('push'));
+            expect(patterns, contains('pull'));
+          }
+        }
+      }
+    },
+  );
+  test('Perfil y evaluación conservan ambas restricciones', () {
+    const app = AppUserProfile(
+      fullName: 'A',
+      birthDate: '',
+      phone: '',
+      goal: '',
+      limitations: 'Molestia lumbar',
+    );
+    final merged = UserProfileContext(
+      appProfile: app,
+      trainingProfile: base,
+    ).toMergedMap();
+    expect(merged['limitations'], 'Molestia lumbar');
+    final profile = base.copyWith(limitations: 'Rodilla, hombro');
+    expect(
+      () => DemoWorkoutGenerator().generate(
+        profile.copyWith(limitations: 'Restricción desconocida'),
+      ),
+      throwsStateError,
+    );
+    for (final zone in ['Rodilla', 'Hombro', 'Lumbar']) {
+      final limited = profile.copyWith(limitations: zone);
+      final plan = DemoWorkoutGenerator().generate(limited);
+      expect(
+        plan.days
+            .expand((d) => d.exercises)
+            .every((e) => allowedExercise(e, limited)),
+        isTrue,
+      );
+    }
+  });
+  for (final example in [
+    (
+      'Quiero una rutina de 3 días',
+      'Día 1: Pecho\n- Press de banca plano con barra: 3 series de 10 reps\n- Aperturas planas con mancuernas: 3 series de 10 reps',
+    ),
+    (
+      'Dame una rutina solo de tríceps de 2 días',
+      'Día 1: Brazos\n- Curl alterno con mancuernas: 3 series de 10 reps\nDía 2: Brazos\n- Curl de bíceps en polea baja: 3 series de 10 reps',
+    ),
+    (
+      'Dame una rutina de 2 días',
+      'Día 1: Piernas\n- Sentadilla trasera con barra: 3 series de 10 reps\nDía 2: Brazos\n- Curl de bíceps en polea baja: 3 series de 10 reps',
+    ),
+  ]) {
+    testWidgets('Sin propuesta incompatible: ${example.$1}', (tester) async {
+      const id = 'test-limit';
+      final store = TrainingProfileStore(storageUserId: id);
+      await store.save(base);
+      await AppUserProfileStore(storageUserId: id).save(
+        const AppUserProfile(
+          fullName: 'Test',
+          birthDate: '',
+          phone: '',
+          goal: '',
+          limitations: 'Molestia lumbar',
+        ),
+      );
+      await tester.pumpWidget(
+        app(
+          AiChatPage(
+            storageUserId: id,
+            profileStore: store,
+            onOpenTraining: () {},
+            chatService: MockAiChatService(
+              replyBuilder: (_) => AiChatResponse(
+                reply: example.$2,
+                action: const AiWorkoutAction(type: AiActionType.answer),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), example.$1);
+      await tester.tap(find.byIcon(Icons.send_rounded));
+      await tester.pumpAndSettle();
+      expect(find.text('Aplicar'), findsNothing);
+      expect(await WorkoutPlanStore(storageUserId: id).load(), isNull);
+    });
+  }
   testWidgets(
     'Chat IA visualiza datos del perfil cuando el usuario pregunta por ellos',
     (tester) async {
@@ -82,7 +207,12 @@ void main() {
           goal: 'Hipertrofia muscular',
           createdAt: DateTime.now(),
           days: const [
-            WorkoutDay(dayNumber: 1, title: 'Día 1', focus: 'Pecho', exercises: []),
+            WorkoutDay(
+              dayNumber: 1,
+              title: 'Día 1',
+              focus: 'Pecho',
+              exercises: [],
+            ),
           ],
         ),
       );
@@ -101,7 +231,10 @@ void main() {
 
       // Enviamos pregunta sobre datos de perfil
       final inputFinder = find.byType(TextField);
-      await tester.enterText(inputFinder, 'cuáles son mis datos de perfil y objetivos?');
+      await tester.enterText(
+        inputFinder,
+        'cuáles son mis datos de perfil y objetivos?',
+      );
       await tester.tap(find.byIcon(Icons.send_rounded));
       await tester.pumpAndSettle();
 
@@ -111,92 +244,90 @@ void main() {
       expect(find.textContaining('78.5 kg'), findsOneWidget);
       expect(find.textContaining('178 cm'), findsOneWidget);
       expect(find.textContaining('Hipertrofia muscular'), findsWidgets);
-      expect(find.textContaining('Molestia leve en hombro izquierdo'), findsOneWidget);
+      expect(
+        find.textContaining('Molestia leve en hombro izquierdo'),
+        findsOneWidget,
+      );
       expect(find.textContaining('Rutina Base 4 Días'), findsOneWidget);
     },
   );
 
-  testWidgets(
-    'Chat IA genera propuesta para modificar rutina enfocada a pecho y piernas sin preguntas redundantes y se puede aplicar',
-    (tester) async {
-      const userId = 'routine-mod-test';
-      final profileStore = TrainingProfileStore(storageUserId: userId);
-      await profileStore.save(
-        const TrainingProfile(
-          weightKg: 75,
-          heightCm: 175,
-          age: 26,
-          gender: 'Hombre',
-          goal: 'Hipertrofia',
-          experience: 'Intermedio',
-          daysPerWeek: 4,
-          minutesPerSession: 60,
-          preferences: '',
-          limitations: '',
-          equipment: 'Gimnasio completo',
-          priorityMuscles: [],
-        ),
-      );
+  testWidgets('Chat conserva una pregunta sin sustituir la rutina', (
+    tester,
+  ) async {
+    const userId = 'routine-mod-test';
+    final profileStore = TrainingProfileStore(storageUserId: userId);
+    await profileStore.save(
+      const TrainingProfile(
+        weightKg: 75,
+        heightCm: 175,
+        age: 26,
+        gender: 'Hombre',
+        goal: 'Hipertrofia',
+        experience: 'Intermedio',
+        daysPerWeek: 4,
+        minutesPerSession: 60,
+        preferences: '',
+        limitations: '',
+        equipment: 'Gimnasio completo',
+        priorityMuscles: [],
+      ),
+    );
 
-      final planStore = WorkoutPlanStore(storageUserId: userId);
-      await planStore.save(
-        WorkoutPlan(
-          name: 'Rutina Original',
-          goal: 'Hipertrofia',
-          createdAt: DateTime.now(),
-          version: 1,
-          days: const [
-            WorkoutDay(dayNumber: 1, title: 'Día 1', focus: 'General', exercises: []),
-            WorkoutDay(dayNumber: 2, title: 'Día 2', focus: 'General', exercises: []),
-          ],
-        ),
-      );
-
-      // Usamos el MockAiChatService que simula la respuesta de texto con preguntas
-      // El cliente debe interceptar esto y generar la propuesta de modificación
-      final mockService = MockAiChatService();
-
-      await tester.pumpWidget(
-        app(
-          AiChatPage(
-            storageUserId: userId,
-            profileStore: profileStore,
-            planStore: planStore,
-            chatService: mockService,
-            onOpenTraining: () {},
+    final planStore = WorkoutPlanStore(storageUserId: userId);
+    await planStore.save(
+      WorkoutPlan(
+        name: 'Rutina Original',
+        goal: 'Hipertrofia',
+        createdAt: DateTime.now(),
+        version: 1,
+        days: const [
+          WorkoutDay(
+            dayNumber: 1,
+            title: 'Día 1',
+            focus: 'General',
+            exercises: [],
           ),
+          WorkoutDay(
+            dayNumber: 2,
+            title: 'Día 2',
+            focus: 'General',
+            exercises: [],
+          ),
+        ],
+      ),
+    );
+
+    // Usamos el MockAiChatService que simula la respuesta de texto con preguntas
+    // El cliente debe interceptar esto y generar la propuesta de modificación
+    final mockService = MockAiChatService();
+
+    await tester.pumpWidget(
+      app(
+        AiChatPage(
+          storageUserId: userId,
+          profileStore: profileStore,
+          planStore: planStore,
+          chatService: mockService,
+          onOpenTraining: () {},
         ),
-      );
-      await tester.pumpAndSettle();
+      ),
+    );
+    await tester.pumpAndSettle();
 
-      // Enviamos la petición de cambio de rutina (igual que la del usuario en la captura)
-      final inputFinder = find.byType(TextField);
-      await tester.enterText(
-        inputFinder,
-        'necesito cambiar mi rutina mas enfocada a pecho y piernas',
-      );
-      await tester.tap(find.byIcon(Icons.send_rounded));
-      await tester.pumpAndSettle();
+    // Enviamos la petición de cambio de rutina (igual que la del usuario en la captura)
+    final inputFinder = find.byType(TextField);
+    await tester.enterText(
+      inputFinder,
+      'necesito cambiar mi rutina mas enfocada a pecho y piernas',
+    );
+    await tester.tap(find.byIcon(Icons.send_rounded));
+    await tester.pumpAndSettle();
 
-      // No debe quedarse con las preguntas redundantes, sino que muestra la propuesta interactiva
-      expect(find.textContaining('Pecho y Piernas'), findsWidgets);
-      expect(find.textContaining('Propuesta: versión 1 → 2'), findsOneWidget);
-
-      // Muestra los botones de acción para aplicar o cancelar
-      expect(find.text('Aplicar'), findsOneWidget);
-      expect(find.text('Cancelar'), findsOneWidget);
-
-      // Pulsamos 'Aplicar' para guardar la rutina en la app
-      await tester.tap(find.text('Aplicar'));
-      await tester.pumpAndSettle();
-
-      // Se verifica y guarda en el store como versión 2
-      final updatedPlan = await planStore.load();
-      expect(updatedPlan, isNotNull);
-      expect(updatedPlan!.version, 2);
-      expect(find.textContaining('Rutina guardada y verificada. Versión 2.'), findsOneWidget);
-    },
-  );
+    expect(find.textContaining('pero dime cuántos días'), findsOneWidget);
+    expect(find.text('Aplicar'), findsNothing);
+    expect((await planStore.load())!.version, 1);
+  });
 
   testWidgets(
     'Chat IA genera rutina enfocada solo en pecho de 3 días con los ejercicios exactos y no pone botón en saludos ni confirmaciones',
@@ -228,7 +359,12 @@ void main() {
           createdAt: DateTime.now(),
           version: 1,
           days: const [
-            WorkoutDay(dayNumber: 1, title: 'Día 1', focus: 'General', exercises: []),
+            WorkoutDay(
+              dayNumber: 1,
+              title: 'Día 1',
+              focus: 'General',
+              exercises: [],
+            ),
           ],
         ),
       );
@@ -304,11 +440,19 @@ Día 3: Pecho C (Bombeo)
       expect(find.textContaining('Pecho A'), findsWidgets);
       expect(find.textContaining('Pecho B'), findsWidgets);
       expect(find.textContaining('Pecho C'), findsWidgets);
-      expect(find.textContaining('Press de banca plano con barra'), findsWidgets);
-      expect(find.textContaining('Press inclinado con mancuernas'), findsWidgets);
+      expect(
+        find.textContaining('Press de banca plano con barra'),
+        findsWidgets,
+      );
+      expect(
+        find.textContaining('Press inclinado con mancuernas'),
+        findsWidgets,
+      );
       expect(find.textContaining('Sentadilla'), findsNothing);
 
       // 4. Aplicar la rutina
+      await tester.ensureVisible(find.text('Aplicar'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Aplicar'));
       await tester.pumpAndSettle();
 
@@ -319,7 +463,12 @@ Día 3: Pecho C (Bombeo)
       expect(savedPlan.days.length, 3);
       expect(savedPlan.name, 'Rutina con énfasis en Pecho');
       expect(savedPlan.days[0].title, 'Pecho A (Fuerza y plano)');
-      expect(savedPlan.days[0].exercises.any((e) => e.name.contains('Press de banca plano')), isTrue);
+      expect(
+        savedPlan.days[0].exercises.any(
+          (e) => e.name.contains('Press de banca plano'),
+        ),
+        isTrue,
+      );
 
       // 6. El mensaje de confirmación "Rutina guardada..." NO debe mostrar el botón "Aplicar esta rutina a mi plan"
       expect(find.text('Aplicar esta rutina a mi plan'), findsNothing);
@@ -327,7 +476,7 @@ Día 3: Pecho C (Bombeo)
   );
 
   testWidgets(
-    'Coach Experto genera split semanal equilibrado (Empuje / Pierna / Tirón) cuando el perfil prioriza Pecho y Piernas y sincroniza texto con tarjeta Aplicar',
+    'Crear mi rutina usa la evaluación y detiene propuestas al reportar dolor',
     (tester) async {
       const userId = 'coach-balanced-split-test';
       final profileStore = TrainingProfileStore(storageUserId: userId);
@@ -356,7 +505,12 @@ Día 3: Pecho C (Bombeo)
           createdAt: DateTime.now(),
           version: 1,
           days: const [
-            WorkoutDay(dayNumber: 1, title: 'Día 1', focus: 'General', exercises: []),
+            WorkoutDay(
+              dayNumber: 1,
+              title: 'Día 1',
+              focus: 'General',
+              exercises: [],
+            ),
           ],
         ),
       );
@@ -381,34 +535,31 @@ Día 3: Pecho C (Bombeo)
       await tester.tap(find.byIcon(Icons.send_rounded));
       await tester.pumpAndSettle();
 
-      // Verifica que el Coach distribuya la semana en Empuje, Pierna Completa y Tirón/Espalda
-      expect(find.textContaining('Empuje y Pecho Prioritario'), findsWidgets);
-      expect(find.textContaining('Pierna Completa Prioritaria'), findsWidgets);
-      expect(find.textContaining('Tirón, Espalda y Estímulo Prioritario'), findsWidgets);
+      expect(find.text('Aplicar'), findsNothing);
+      await tester.tap(find.text('Crear mi rutina'));
+      await tester.pumpAndSettle();
       expect(find.textContaining('hasta 90 min por sesión'), findsOneWidget);
-
+      await tester.ensureVisible(find.text('Aplicar'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Aplicar'));
       await tester.pumpAndSettle();
-
-      final savedPlan = await planStore.load();
-      expect(savedPlan, isNotNull);
-      expect(savedPlan!.days.length, 3);
-      expect(savedPlan.plannedMinutes, 90);
-      // Día 1 incluye pecho, hombro y tríceps
+      final saved = await planStore.load();
+      expect(saved!.days.length, 3);
       expect(
-        savedPlan.days[0].exercises.any((e) => e.muscleGroup.toLowerCase().contains('hombro')),
+        saved.days
+            .expand((d) => d.exercises)
+            .any((e) => e.movementPattern == 'squat'),
         isTrue,
       );
-      // Día 2 es de piernas (no de pecho)
-      expect(
-        savedPlan.days[1].exercises.any((e) => e.muscleGroup.toLowerCase().contains('pecho')),
-        isFalse,
+      await tester.enterText(
+        inputFinder,
+        'Me duele mucho el hombro, cambiá mi rutina',
       );
-      // Día 3 incluye espalda y bíceps
-      expect(
-        savedPlan.days[2].exercises.any((e) => e.muscleGroup.toLowerCase().contains('espalda')),
-        isTrue,
-      );
+      await tester.tap(find.byIcon(Icons.send_rounded));
+      await tester.pumpAndSettle();
+      expect(await profileStore.needsReview(), isTrue);
+      expect(find.text('Aplicar'), findsNothing);
+      expect((await planStore.load())!.version, saved.version);
     },
   );
 }

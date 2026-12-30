@@ -1,3 +1,4 @@
+import '../data/routine_profile.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -296,7 +297,9 @@ class _TrainingPageState extends State<TrainingPage> {
   Future<void> _resetPlanCycles(WorkoutPlan plan) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.remove('plan_week_advance_${plan.id}_${store.storage.userId}');
+      await prefs.remove(
+        'plan_week_advance_${plan.id}_${store.storage.userId}',
+      );
       await prefs.setString(
         'plan_cycle_reset_${plan.id}_${store.storage.userId}',
         DateTime.now().toIso8601String(),
@@ -326,11 +329,26 @@ class _TrainingPageState extends State<TrainingPage> {
     final borderColor = isCompleted
         ? const Color(0xFF222228)
         : (isCurrentDay
-            ? AppColors.brand.withValues(alpha: 0.5)
-            : const Color(0xFF2B2B32));
+              ? AppColors.brand.withValues(alpha: 0.5)
+              : const Color(0xFF2B2B32));
 
     return InkWell(
       onTap: () async {
+        final permitted = await sessionAllowed(
+          store.storage.userId,
+          day.exercises,
+        );
+        if (!mounted || !context.mounted) return;
+        if (!permitted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Revisá el equipo y las limitaciones con tu entrenador antes de continuar.',
+              ),
+            ),
+          );
+          return;
+        }
         final completed = await Navigator.push<bool>(
           context,
           MaterialPageRoute(
@@ -368,10 +386,7 @@ class _TrainingPageState extends State<TrainingPage> {
             // Badge para la rutina en curso (pendiente activa)
             if (isCurrentDay && !isCompleted) ...[
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 3,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 margin: const EdgeInsets.only(bottom: 10),
                 decoration: BoxDecoration(
                   color: AppColors.brand,
@@ -390,10 +405,7 @@ class _TrainingPageState extends State<TrainingPage> {
             // Badge verde para la rutina terminada esta semana
             if (isCompleted && session != null) ...[
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 4,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 margin: const EdgeInsets.only(bottom: 10),
                 decoration: BoxDecoration(
                   color: const Color(0xFF132A1C),
@@ -434,7 +446,9 @@ class _TrainingPageState extends State<TrainingPage> {
                     borderRadius: BorderRadius.circular(10),
                     border: isCompleted
                         ? Border.all(
-                            color: const Color(0xFF2ECC71).withValues(alpha: 0.6),
+                            color: const Color(
+                              0xFF2ECC71,
+                            ).withValues(alpha: 0.6),
                           )
                         : null,
                   ),
@@ -479,7 +493,9 @@ class _TrainingPageState extends State<TrainingPage> {
                   ),
                 ),
                 Icon(
-                  isCompleted ? Icons.check_circle_outline : Icons.chevron_right,
+                  isCompleted
+                      ? Icons.check_circle_outline
+                      : Icons.chevron_right,
                   color: isCompleted
                       ? const Color(0xFF2ECC71)
                       : const Color(0xFF7E7E88),
@@ -667,9 +683,8 @@ class _TrainingPageState extends State<TrainingPage> {
                     onTap: () => Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (_) => ExerciseLibraryPage(
-                          repository: widget.repository,
-                        ),
+                        builder: (_) =>
+                            ExerciseLibraryPage(repository: widget.repository),
                       ),
                     ),
                     child: const Text(
@@ -758,8 +773,9 @@ class _TrainingPageState extends State<TrainingPage> {
                         ),
                         const SizedBox(width: 8),
                         OutlinedButton(
-                          onPressed:
-                              importingLegacy ? null : _promptRecoverLegacy,
+                          onPressed: importingLegacy
+                              ? null
+                              : _promptRecoverLegacy,
                           child: importingLegacy
                               ? const SizedBox.square(
                                   dimension: 16,
@@ -812,12 +828,15 @@ class _TrainingPageState extends State<TrainingPage> {
                   final relevantHistory = cycleReset == null
                       ? history
                       : history
-                          .where((s) => s.completedAt.isAfter(cycleReset))
-                          .toList();
+                            .where((s) => s.completedAt.isAfter(cycleReset))
+                            .toList();
 
                   final now = DateTime.now();
-                  final currentMonday = DateTime(now.year, now.month, now.day)
-                      .subtract(Duration(days: now.weekday - 1));
+                  final currentMonday = DateTime(
+                    now.year,
+                    now.month,
+                    now.day,
+                  ).subtract(Duration(days: now.weekday - 1));
 
                   DateTime weekStart = currentMonday;
                   if (data?.manualAdvanceTimestamp != null &&
@@ -826,7 +845,8 @@ class _TrainingPageState extends State<TrainingPage> {
                   }
 
                   final planSessions = relevantHistory.where((s) {
-                    final match = s.planId == plan.id ||
+                    final match =
+                        s.planId == plan.id ||
                         (s.planId == null && s.planName == plan.name);
                     return match && s.completedExercises > 0;
                   }).toList();
@@ -867,8 +887,10 @@ class _TrainingPageState extends State<TrainingPage> {
                   final isPlanFullyCompleted =
                       completedCycles >= plan.totalWeeks && isWeekCompleted;
                   final currentWeek = isWeekCompleted
-                      ? (completedCycles > 0 ? completedCycles : 1)
-                          .clamp(1, plan.totalWeeks)
+                      ? (completedCycles > 0 ? completedCycles : 1).clamp(
+                          1,
+                          plan.totalWeeks,
+                        )
                       : (completedCycles + 1).clamp(1, plan.totalWeeks);
 
                   return Column(
@@ -899,11 +921,14 @@ class _TrainingPageState extends State<TrainingPage> {
                                     vertical: 5,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: AppColors.brand.withValues(alpha: 0.15),
+                                    color: AppColors.brand.withValues(
+                                      alpha: 0.15,
+                                    ),
                                     borderRadius: BorderRadius.circular(8),
                                     border: Border.all(
-                                      color:
-                                          AppColors.brand.withValues(alpha: 0.4),
+                                      color: AppColors.brand.withValues(
+                                        alpha: 0.4,
+                                      ),
                                     ),
                                   ),
                                   child: Row(
@@ -942,7 +967,7 @@ class _TrainingPageState extends State<TrainingPage> {
                                 value: plan.days.isEmpty
                                     ? 0.0
                                     : (completedDays.length / plan.days.length)
-                                        .clamp(0.0, 1.0),
+                                          .clamp(0.0, 1.0),
                                 minHeight: 6,
                                 backgroundColor: const Color(0xFF282830),
                                 valueColor: AlwaysStoppedAnimation<Color>(
