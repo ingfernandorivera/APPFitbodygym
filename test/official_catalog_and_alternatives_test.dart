@@ -224,6 +224,25 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Press inclinado unilateral en máquina'), findsNothing);
     });
+
+    test('los 90 ejercicios oficiales tienen archivo de miniatura .jpg local', () {
+      final official = ExerciseCatalog.exercises
+          .where((e) => e.catalogId?.startsWith('ex_') == true)
+          .toList();
+      expect(official.length, 90);
+      for (final e in official) {
+        expect(e.mediaStatus, 'video', reason: '${e.catalogId} sin video');
+        expect(e.mediaUrl, isNotEmpty, reason: '${e.catalogId} sin mediaUrl');
+        final asset = ExerciseLibraryPage.thumbnailAssetFor(e);
+        expect(asset, isNotNull, reason: '${e.catalogId} sin nombre de miniatura');
+        final file = File('assets/images/exercise_thumbnails/$asset');
+        expect(
+          file.existsSync(),
+          isTrue,
+          reason: 'Falta miniatura assets/images/exercise_thumbnails/$asset para ${e.catalogId}',
+        );
+      }
+    });
   });
 
   group('Punto 6 · Alternativas autorizadas y prioridad de videos oficiales', () {

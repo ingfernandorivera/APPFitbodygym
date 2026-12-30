@@ -14,6 +14,9 @@ class ExerciseLibraryPage extends StatefulWidget {
   });
   final ExerciseCatalogRepository repository;
 
+  static String? thumbnailAssetFor(WorkoutExercise exercise) =>
+      _ExerciseCard.thumbnailAssetFor(exercise);
+
   @override
   State<ExerciseLibraryPage> createState() => _ExerciseLibraryPageState();
 }
@@ -196,14 +199,23 @@ class _ExerciseCard extends StatelessWidget {
 
   // Some video URLs come from Supabase and may change independently of local assets.
   static const thumbnailsById = {
+    'incline_dumbbell_flyes': '007_aperturas_inclinadas_mancuernas_mp4.jpg',
+    'cable_crossover_mid': '012_cruce_poleas_media_altura_mp4.jpg',
+    'lat_pulldown': 'jalon_pecho_agarre_ancho_mp4.jpg',
+    'assisted_pull_up_neutral': '026_dominada_asistida_neutra_mp4.jpg',
+    'barbell_row': '028_remo_con_barra_mp4.jpg',
     'hammer_curl_dumbbell': '041_curl_martillo_mancuernas_mp4.jpg',
     'low_pulley_bicep_curl': '042_curl_biceps_polea_baja_mp4.jpg',
     'cable_hammer_curl': '043_curl_martillo_cuerda_polea_mp4.jpg',
     'tricep_extension_machine': '044_extension_triceps_maquina_loop_5s_mp4.jpg',
     'rope_tricep_pushdown': '045_jalon_triceps_cuerda_mp4.jpg',
+    'bar_tricep_pushdown': '046_jalon_triceps_barra_mp4.jpg',
+    'overhead_cable_tricep_extension':
+        '047_extension_triceps_sobre_cabeza_cuerda_mp4.jpg',
     'assisted_dip': '048_fondo_asistido_mp4.jpg',
     'leg_press': '049_prensa_inclinada_de_piernas_mp4.jpg',
     'leg_press_high_feet': '050_prensa_con_pies_altos_mp4.jpg',
+    'leg_press_wide_stance': '051_prensa_postura_amplia_mp4.jpg',
     'belt_squat': '052_belt_squat_loop_5s_mp4.jpg',
     'belt_squat_sumo': '053_belt_squat_sumo_loop_5s_mp4.jpg',
     'squat_barbell': '054_sentadilla_trasera_barra_loop_5s_mp4.jpg',
@@ -213,6 +225,7 @@ class _ExerciseCard extends StatelessWidget {
     'bulgarian_split_squat_smith':
         '058_sentadilla_bulgara_smith_mujer_loop_5s_1_mp4.jpg',
     'dumbbell_lunge': '059_zancada_mancuernas_loop_5s_mp4.jpg',
+    'deadlift_conventional': '060_peso_muerto_convencional_mp4.jpg',
     'romanian_deadlift_barbell': '061_peso_muerto_rumano_barra_loop_5s_mp4.jpg',
     'dumbbell_rdl': '062_peso_muerto_rumano_con_mancuernas_mp4.jpg',
     'deadlift_sumo': '063_peso_muerto_sumo_mp4.jpg',
@@ -233,6 +246,7 @@ class _ExerciseCard extends StatelessWidget {
     'machine_crunch':
         '075_crunch_abdominal_en_maquina_descarga_directa_mp4.jpg',
     'kneeling_cable_crunch': '076_crunch_arrodillado_en_polea_mp4.jpg',
+    'pallof_press': '077_press_pallof_mp4.jpg',
     'hyperextension_45': '079_hiperextension_a_45_grados_mp4.jpg',
     'hyperextension_hip_extension':
         '080_extension_de_cadera_en_banco_de_hiperextension_a_45_grados_loop_15s_2_mp4.jpg',
@@ -241,24 +255,36 @@ class _ExerciseCard extends StatelessWidget {
     'stair_climber': '083_escaladora_peldanos_mp4.jpg',
     'elliptical_trainer': '084_entrenamiento_eliptica_mp4.jpg',
     'spinning_bike': '085_bicicleta_de_spinning_mp4.jpg',
+    'hybrid_climber_elliptical':
+        '086_equipo_hibrido_escaladora_eliptica_mp4.jpg',
+    'leg_press_low_feet': '087_prensa_inclinada_pies_bajos_mp4.jpg',
     'belt_squat_calf_raise': '088_elevacion_talones_belt_squat_mp4.jpg',
+    'unilateral_tricep_extension_machine':
+        '089_extension_unilateral_triceps_maquina_mp4.jpg',
+    'barbell_split_squat': '090_split_squat_barra_mp4.jpg',
+    'rack_pull': '091_rack_pull_mp4.jpg',
     'glute_bridge_smith':
         '093_puente_de_gluteo_en_maquina_smith_vertical_mp4.jpg',
+    'close_grip_incline_bench_press':
+        '096_press_inclinado_agarre_cerrado_mp4.jpg',
   };
 
-  @override
-  Widget build(BuildContext context) {
+  static String? thumbnailAssetFor(WorkoutExercise exercise) {
     final filename =
         Uri.tryParse(exercise.mediaUrl ?? '')?.pathSegments.lastOrNull ?? '';
     final thumbnail = filename.toLowerCase().replaceAll(
       RegExp('[^a-z0-9]+'),
       '_',
     );
-    final asset =
-        thumbnailsById[exercise.id] ??
+    return thumbnailsById[exercise.id] ??
         (thumbnail.isNotEmpty && exercise.mediaStatus == 'video'
             ? '$thumbnail.jpg'
             : null);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final asset = thumbnailAssetFor(exercise);
     const fallback = Icon(Icons.fitness_center, size: 24);
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
