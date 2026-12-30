@@ -10,8 +10,10 @@ import '../../profile/models/app_user_profile.dart';
 import '../../training/data/demo_workout_generator.dart';
 import '../../training/data/exercise_catalog.dart';
 import '../../training/data/training_rules.dart';
+import '../../training/data/workout_history_store.dart';
 import '../../training/data/workout_plan_store.dart';
 import '../../training/models/workout_plan.dart';
+import '../../training/models/workout_session.dart';
 import '../data/ai_chat_service.dart';
 import '../data/chat_cache_store.dart';
 import '../data/workout_proposal_validator.dart';
@@ -91,6 +93,7 @@ class AiChatPage extends StatefulWidget {
     required this.onOpenTraining,
     this.profileStore,
     this.planStore,
+    this.historyStore,
     this.chatService,
     this.cacheStore,
     this.storageUserId,
@@ -99,6 +102,7 @@ class AiChatPage extends StatefulWidget {
   final VoidCallback onOpenTraining;
   final TrainingProfileStore? profileStore;
   final WorkoutPlanStore? planStore;
+  final WorkoutHistoryStore? historyStore;
   final AiChatService? chatService;
   final ChatCacheStore? cacheStore;
   final String? storageUserId;
@@ -137,6 +141,9 @@ class _AiChatPageState extends State<AiChatPage> {
   );
   late final planStore =
       widget.planStore ?? WorkoutPlanStore(storageUserId: profileStore.userId);
+  late final historyStore =
+      widget.historyStore ??
+      WorkoutHistoryStore(storageUserId: profileStore.userId);
   late final cacheStore =
       widget.cacheStore ?? ChatCacheStore(storageUserId: profileStore.userId);
   String? cacheError;
@@ -242,6 +249,17 @@ class _AiChatPageState extends State<AiChatPage> {
     }
   }
 
+  Future<List<WorkoutSession>> _safeLoadHistory() async {
+    if (widget.historyStore == null && profileStore.userId == null) {
+      return const [];
+    }
+    try {
+      return await historyStore.load();
+    } catch (_) {
+      return const [];
+    }
+  }
+
   Future<void> localProposal() async {
     if (working || loading) return;
     setState(() => working = true);
@@ -260,9 +278,10 @@ class _AiChatPageState extends State<AiChatPage> {
         return;
       }
       final current = await planStore.load();
+      final history = await _safeLoadHistory();
       final isNew = current == null;
       final plan = DemoWorkoutGenerator()
-          .generate(profile)
+          .generate(profile, history: history)
           .copyWith(id: current?.id, version: (current?.version ?? 0) + 1);
       final response = AiChatResponse(
         reply:
@@ -643,7 +662,7 @@ class _AiChatPageState extends State<AiChatPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Día ${d.dayNumber}: ${d.title} (${d.focus})',
+                        'Día ${d.dayNumber}: ${d.title} (${d.focus})${d.estimatedMinutes != null ? ' · ~${d.estimatedMinutes} min' : ''}',
                         style: const TextStyle(
                           fontWeight: FontWeight.w600,
                           fontSize: 13,
@@ -653,8 +672,9 @@ class _AiChatPageState extends State<AiChatPage> {
                       Text(
                         d.exercises
                             .map(
-                              (e) =>
-                                  '${e.name} (${e.sets}×${e.minReps}–${e.maxReps})',
+                              (e) => e.type == 'cardio'
+                                  ? '${e.name} (${e.minReps} min)'
+                                  : '${e.name} (${e.sets}×${e.minReps}–${e.maxReps})',
                             )
                             .join(' · '),
                         style: TextStyle(
@@ -666,6 +686,17 @@ class _AiChatPageState extends State<AiChatPage> {
                   ),
                 ),
               ),
+              if (plan.recoveryNotes.isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Text(
+                  plan.recoveryNotes,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontStyle: FontStyle.italic,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ],
               const SizedBox(height: 10),
               if (message.status == 'pending')
                 Wrap(
@@ -820,6 +851,17 @@ class _AiChatPageState extends State<AiChatPage> {
     buffer.writeln('• **Días por semana:** ${ctx.daysPerWeek} días');
     buffer.writeln('• **Tiempo por sesión:** ${ctx.minutesPerSession} min');
     buffer.writeln('• **Equipo:** ${ctx.equipment}');
+    final dailyActivity = ctx.trainingProfile?.dailyActivity ?? '';
+    if (dailyActivity.isNotEmpty && dailyActivity != 'Sin indicar') {
+      buffer.writeln('• **Actividad cotidiana:** $dailyActivity');
+    }
+    final sleepHours = ctx.trainingProfile?.sleepHours;
+    if (sleepHours != null && sleepHours > 0) {
+      final sleepText = sleepHours % 1 == 0
+          ? sleepHours.toStringAsFixed(0)
+          : sleepHours.toStringAsFixed(1);
+      buffer.writeln('• **Sueño promedio:** $sleepText h/noche');
+    }
     buffer.writeln('• **Condición o limitaciones:** ${ctx.limitations}');
     if (ctx.priorityMuscles.isNotEmpty) {
       buffer.writeln(

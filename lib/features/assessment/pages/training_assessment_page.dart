@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../training/data/routine_profile.dart';
 import '../../training/data/demo_workout_generator.dart';
+import '../../training/data/workout_history_store.dart';
 import '../../training/data/workout_plan_store.dart';
+import '../../training/models/workout_session.dart';
 import '../data/training_profile_store.dart';
 import '../models/assessment_rules.dart';
 import '../models/assessment_step.dart';
@@ -308,8 +310,19 @@ class _TrainingAssessmentPageState extends State<TrainingAssessmentPage> {
       try {
         final planStore = WorkoutPlanStore(storageUserId: store.userId);
         if (await planStore.load() == null) {
+          List<WorkoutSession> history = const [];
+          if (store.userId != null) {
+            try {
+              history = await WorkoutHistoryStore(
+                storageUserId: store.userId,
+              ).load();
+            } catch (_) {
+              history = const [];
+            }
+          }
           final generated = DemoWorkoutGenerator().generate(
             (await routineProfile(store))!,
+            history: history,
           );
           await planStore.save(generated, expectedVersion: 0);
         }

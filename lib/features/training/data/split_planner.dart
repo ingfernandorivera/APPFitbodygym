@@ -1,6 +1,10 @@
 import '../../assessment/models/training_profile.dart';
 import '../models/workout_plan.dart';
+import '../models/workout_session.dart';
 import 'exercise_catalog.dart';
+import 'personalization_profile.dart';
+import 'prescription_engine.dart';
+import 'trainer_alternatives.dart';
 import 'training_rules.dart';
 
 /// Grupos musculares normalizados para planificación semanal y balance de volumen.
@@ -177,7 +181,6 @@ class SplitPlanner {
     'deadlift_sumo',
     'romanian_deadlift_barbell',
     'rack_pull',
-    'good_mornings_barbell',
     'barbell_row',
     'barbell_split_squat',
     'military_press',
@@ -207,7 +210,6 @@ class SplitPlanner {
     'incline_barbell_press': 'incline_chest_press',
     'incline_dumbbell_press': 'incline_chest_press',
     'incline_chest_machine': 'incline_chest_press',
-    'incline_chest_machine_unilateral': 'incline_chest_press',
     'close_grip_incline_bench_press': 'incline_chest_press',
     'elevated_push_ups': 'incline_chest_press',
     'dumbbell_flyes': 'chest_fly',
@@ -234,10 +236,8 @@ class SplitPlanner {
     'inverted_row_smith': 'free_row',
     'cable_straight_arm_pullover': 'lat_pullover',
     'dumbbell_pullover': 'lat_pullover',
-    'assisted_scapular_depression': 'lat_pullover',
     'face_pull': 'rear_delt',
     'reverse_pec_deck': 'rear_delt',
-    'reverse_cable_crossover': 'rear_delt',
     'dumbbell_shrugs': 'shrugs',
     'cable_shrugs': 'shrugs',
     // Hombros
@@ -286,7 +286,6 @@ class SplitPlanner {
     'romanian_deadlift_barbell': 'heavy_hinge',
     'dumbbell_rdl': 'heavy_hinge',
     'rack_pull': 'heavy_hinge',
-    'good_mornings_barbell': 'heavy_hinge',
     'hip_thrust_smith': 'hip_thrust',
     'glute_bridge_smith': 'hip_thrust',
     'glute_bridge': 'hip_thrust',
@@ -294,7 +293,6 @@ class SplitPlanner {
     'cable_glute_kickback': 'glute_extension',
     'hyperextension_45': 'hyperextension',
     'hyperextension_hip_extension': 'hyperextension',
-    'hyperextension_isometric_hold': 'hyperextension',
     'seated_hip_abduction_machine': 'hip_abduction',
     'cable_hip_abduction': 'hip_abduction',
     'cable_hip_adduction': 'hip_adduction',
@@ -308,7 +306,6 @@ class SplitPlanner {
     'machine_crunch': 'crunch',
     'kneeling_cable_crunch': 'crunch',
     'pallof_press': 'anti_rotation',
-    'cable_woodchop': 'core_rotation',
     'plank_hold': 'core_stability',
     'bird_dog': 'core_stability',
     'dead_bug': 'core_stability',
@@ -633,21 +630,50 @@ class SplitPlanner {
     );
   }
 
-  /// Genera el plan semanal completo respetando todas las reglas de Punto 1–3.
-  WorkoutPlan generate(TrainingProfile profile) {
+  /// Devuelve el perfil de personalización calculado a partir de la evaluación
+  /// e historial (Punto 4).
+  static PersonalizationProfile personalize(
+    TrainingProfile profile, {
+    List<WorkoutSession> history = const [],
+    DateTime? now,
+  }) => PersonalizationProfile.fromProfile(profile, history: history, now: now);
+
+  /// Devuelve los rangos objetivo de volumen semanal efectivo (Punto 5).
+  static Map<MuscleGroupKey, WeeklyVolumeTarget> weeklyVolumeTargets(
+    TrainingProfile profile, {
+    List<WorkoutSession> history = const [],
+    DateTime? now,
+  }) {
+    final personalization = PersonalizationProfile.fromProfile(
+      profile,
+      history: history,
+      now: now,
+    );
+    final priorities = parsePriorityMuscles(profile.priorityMuscles);
+    return PrescriptionEngine.weeklyVolumeTargets(personalization, priorities);
+  }
+
+  /// Genera el plan semanal completo respetando todas las reglas de Punto 1–5.
+  WorkoutPlan generate(
+    TrainingProfile profile, {
+    List<WorkoutSession> history = const [],
+    Map<String, Set<String>> trainerAlternatives = const {},
+  }) {
     if (profile.daysPerWeek < 1 ||
         profile.daysPerWeek > 7 ||
         profile.minutesPerSession < 15) {
       throw ArgumentError('Disponibilidad inválida.');
     }
 
-    final beginner = normalized(profile.experience).contains('princip');
-    final strength = normalized(profile.goal).contains('fuerza');
-    final cardioGoal =
-        normalized(profile.goal).contains('grasa') ||
-        normalized(profile.goal).contains('resistencia');
-    final preferences = normalized(profile.preferences);
-    final noCardio = preferences.contains('sin cardio');
+    final now = clock();
+    final personalization = PersonalizationProfile.fromProfile(
+      profile,
+      history: history,
+      now: now,
+    );
+    final beginner =
+        personalization.experience == ExperienceLevel.beginner;
+    final noCardio = personalization.preferences.noCardio;
 
     final pool = catalog
         .where((e) => allowedExercise(e, profile))
@@ -662,14 +688,53 @@ class SplitPlanner {
     final splitType = selectSplitType(profile);
     final blueprints = _blueprintsFor(splitType);
     final priorities = parsePriorityMuscles(profile.priorityMuscles);
-    final maxDirectSetsPerMuscle = beginner ? 6 : 10;
-    final maxExercisesPerDay = beginner ? 5 : 7;
+    final volumeTargets = PrescriptionEngine.weeklyVolumeTargets(
+      personalization,
+      priorities,
+    );
+    final maxDirectSetsPerMuscle = personalization.maxDirectSetsPerMusclePerDay;
+    final maxExercisesPerDay = personalization.maxExercisesPerDay;
     final maxSetsPerDay = beginner ? 12 : 99;
     final estimator = const WorkoutDurationEstimator();
     final isGym = normalized(profile.trainingLocation).contains('gimnasio');
 
+    final preferredSafeReplacementIds = <String>{};
+    if (personalization.history.recentDiscomfortExerciseIds.isNotEmpty ||
+        personalization.history.recentDiscomfortExerciseNames.isNotEmpty) {
+      for (final item in pool) {
+        if (personalization.history.hasRecentDiscomfort(item)) {
+          final alts = TrainerAlternativesService.authorizedAlternativesFor(
+            item,
+            profile: profile,
+            catalog: pool,
+            trainerApprovedByExercise: trainerAlternatives,
+          );
+          for (final alt in alts) {
+            preferredSafeReplacementIds.add(alt.id);
+            preferredSafeReplacementIds.add(alt.stableId);
+          }
+        }
+      }
+      // Si el ejercicio con molestia fue filtrado fuera del pool, revisar catálogo completo.
+      for (final item in catalog) {
+        if (personalization.history.hasRecentDiscomfort(item)) {
+          final alts = TrainerAlternativesService.authorizedAlternativesFor(
+            item,
+            profile: profile,
+            catalog: pool,
+            trainerApprovedByExercise: trainerAlternatives,
+          );
+          for (final alt in alts) {
+            preferredSafeReplacementIds.add(alt.id);
+            preferredSafeReplacementIds.add(alt.stableId);
+          }
+        }
+      }
+    }
+
     final weeklyExerciseCount = <String, int>{};
     final weeklyFamilyCount = <String, int>{};
+    final weeklyEffectiveSets = <MuscleGroupKey, double>{};
     final days = <WorkoutDay>[];
 
     for (var dayIndex = 0; dayIndex < blueprints.length; dayIndex++) {
@@ -684,6 +749,7 @@ class SplitPlanner {
           blueprint: bp,
           pool: pool,
           profile: profile,
+          personalization: personalization,
           noCardio: noCardio,
           previousIds: previousIds,
           estimator: estimator,
@@ -695,9 +761,26 @@ class SplitPlanner {
               (weeklyExerciseCount[e.stableId] ?? 0) + 1;
           final fam = redundancyFamily(e);
           weeklyFamilyCount[fam] = (weeklyFamilyCount[fam] ?? 0) + 1;
+          if (e.type != 'cardio') {
+            for (final m in primaryMuscleKeys(e)) {
+              weeklyEffectiveSets[m] = (weeklyEffectiveSets[m] ?? 0) + e.sets;
+            }
+            for (final m in secondaryMuscleKeys(e)) {
+              weeklyEffectiveSets[m] =
+                  (weeklyEffectiveSets[m] ?? 0) + e.sets * 0.5;
+            }
+          }
         }
         continue;
       }
+
+      final dayWarmup = PrescriptionEngine.buildWarmup(
+        profile: profile,
+        personalization: personalization,
+        regionMuscles: bp.regionMuscles,
+        isRecoveryDay: false,
+        hasHighFatiguePotential: personalization.maxHighFatiguePerDay > 0,
+      );
 
       // 1. Ordenar ranuras en 4 niveles limpios (compuestos prioritarios → compuestos →
       //    aislamientos prioritarios → resto) para que una prioridad de aislamiento
@@ -742,11 +825,29 @@ class SplitPlanner {
       }
 
       // Añadir cardio opcional al final de la selección (nunca desplaza fuerza).
-      if ((cardioGoal || preferences.contains('cardio')) && !noCardio) {
+      final hasCardioInPool = pool.any((e) => e.type == 'cardio');
+      final shouldTryCardio =
+          hasCardioInPool &&
+          personalization.includeCardioForDay(
+            dayIndex,
+            blueprints.length,
+            profile.minutesPerSession,
+          );
+      if (shouldTryCardio) {
         daySlots.add(
           const _SlotSpec({MovementSlot.cardio}, isCoreRegion: false),
         );
       }
+      final maxStrengthExercises = shouldTryCardio
+          ? (beginner
+                ? maxExercisesPerDay
+                : (maxExercisesPerDay >= 4
+                      ? maxExercisesPerDay - 1
+                      : maxExercisesPerDay))
+          : maxExercisesPerDay;
+      final maxTotalItems = (shouldTryCardio && beginner)
+          ? maxExercisesPerDay + 1
+          : maxExercisesPerDay;
 
       final selected = <WorkoutExercise>[];
       final usedIds = <String>{};
@@ -764,11 +865,16 @@ class SplitPlanner {
         var value = 0;
         final isOfficial =
             e.catalogId != null && e.catalogId!.startsWith('ex_');
-        if (isOfficial) value += 5;
-        if (isGym && e.equipment == 'bodyweight') value -= 40;
+        if (isOfficial) value += isGym ? 7 : 5;
+        final slotType = classifySlot(e);
+        if (isGym &&
+            e.equipment == 'bodyweight' &&
+            !personalization.preferences.prefersBodyweight) {
+          value -= 40;
+        }
 
         if (slot != null) {
-          if (slot.preferred != null && classifySlot(e) == slot.preferred) {
+          if (slot.preferred != null && slotType == slot.preferred) {
             value += 6;
           }
           if (slot.preferSquatPattern && e.movementPattern == 'squat') {
@@ -780,17 +886,17 @@ class SplitPlanner {
         if (prims.any(priorities.contains)) {
           value += 18;
         }
-        if (preferences.contains('mancuerna') && e.equipment == 'dumbbell') {
-          value += 16;
-        }
-        if (preferences.contains('maquina') && e.equipment == 'machine') {
-          value += 16;
-        }
-        if (e.type == 'cardio' && (cardioGoal || preferences.contains('cardio'))) {
-          value += 25;
-        }
+        value += personalization.scoreExerciseAdjustment(
+          e,
+          slot: slotType,
+          isGym: isGym,
+        );
         if (e.compound) value += 10;
-        if (e.mediaStatus == 'video') value += 3;
+        if (e.mediaStatus == 'video') value += isGym ? 6 : 3;
+        if (preferredSafeReplacementIds.contains(e.id) ||
+            preferredSafeReplacementIds.contains(e.stableId)) {
+          value += 14;
+        }
 
         // Rotación semanal para variedad y recuperación articular.
         if (previousIds.contains(e.stableId)) value -= 50;
@@ -804,24 +910,23 @@ class SplitPlanner {
         return value * 1000 - ((idx + seedOffset) % pool.length);
       }
 
-      WorkoutExercise prescribe(WorkoutExercise e) {
-        if (e.type == 'cardio') {
-          return e.copyWith(sets: 1, targetMin: 5, targetMax: 5, restSeconds: 0);
-        }
-        return e.copyWith(
-          sets: beginner || profile.minutesPerSession <= 30
-              ? 2
-              : (profile.daysPerWeek >= 5 ? 3 : 4),
-          targetMin: strength ? 6 : 10,
-          targetMax: strength ? 8 : 12,
-          targetRir: beginner ? 3 : 2,
-          restSeconds: strength && e.compound
-              ? 120
-              : e.compound
-              ? 75
-              : 45,
-        );
-      }
+      WorkoutExercise prescribe(
+        WorkoutExercise e, {
+        int? setsOverride,
+        int? cardioMinutesOverride,
+      }) => PrescriptionEngine.prescribeExercise(
+        e,
+        profile: profile,
+        personalization: personalization,
+        slot: classifySlot(e),
+        dayStrengthIndex: selected.where((x) => x.type != 'cardio').length,
+        shouldTryCardio: shouldTryCardio,
+        priorities: priorities,
+        volumeTargets: volumeTargets,
+        weeklyEffectiveSoFar: weeklyEffectiveSets,
+        setsOverride: setsOverride,
+        cardioMinutesOverride: cardioMinutesOverride,
+      );
 
       bool canAdd(
         WorkoutExercise prescribed, {
@@ -830,14 +935,26 @@ class SplitPlanner {
         required bool enforceMuscleCap,
       }) {
         if (usedIds.contains(prescribed.stableId)) return false;
-        if (selected.length >= maxExercisesPerDay) return false;
+        if (selected.length >= maxTotalItems) return false;
+        if (prescribed.type == 'cardio') {
+          if (selected.any((x) => x.type == 'cardio')) return false;
+          final minStrength = profile.minutesPerSession <= 20 ? 1 : 2;
+          if (selected.where((x) => x.type != 'cardio').length < minStrength) {
+            return false;
+          }
+        } else {
+          if (selected.where((x) => x.type != 'cardio').length >=
+              maxStrengthExercises) {
+            return false;
+          }
+        }
         if (enforceFamily &&
             usedFamilies.contains(redundancyFamily(prescribed))) {
           return false;
         }
         if (enforceFatigue &&
             fatigueTier(prescribed) == FatigueTier.high &&
-            highFatigueCount >= 2) {
+            highFatigueCount >= personalization.maxHighFatiguePerDay) {
           return false;
         }
         if (prescribed.type != 'cardio' && enforceMuscleCap) {
@@ -859,6 +976,8 @@ class SplitPlanner {
           dayNumber: dayIndex + 1,
           title: bp.title,
           focus: bp.focus,
+          warmupMinutes: dayWarmup.minutes,
+          warmupSummary: dayWarmup.summary,
           exercises: [...selected, prescribed],
         );
         return estimator.minutes(trial) <= profile.minutesPerSession;
@@ -880,11 +999,15 @@ class SplitPlanner {
       // 2. Rellenar ranuras del blueprint con anti-redundancia y límites de fatiga.
       for (var s = 0; s < daySlots.length; s++) {
         final spec = daySlots[s];
+        final isCardioSlot =
+            spec.accepted.length == 1 &&
+            spec.accepted.contains(MovementSlot.cardio);
         final candidates = pool.where((e) => spec.matches(classifySlot(e))).toList()
           ..sort(
             (a, b) => scoreCandidate(b, spec, seedOffset: dayIndex + s)
                 .compareTo(scoreCandidate(a, spec, seedOffset: dayIndex + s)),
           );
+        var placed = false;
         for (final candidate in candidates) {
           final prescribed = prescribe(candidate);
           if (canAdd(
@@ -894,16 +1017,51 @@ class SplitPlanner {
             enforceMuscleCap: true,
           )) {
             addExercise(prescribed, isCoreSlot: spec.isCoreRegion);
+            placed = true;
             break;
+          }
+          if (prescribed.type != 'cardio' && prescribed.sets > 2) {
+            for (var sTry = prescribed.sets - 1; sTry >= 2; sTry--) {
+              final reduced = prescribe(candidate, setsOverride: sTry);
+              if (canAdd(
+                reduced,
+                enforceFamily: true,
+                enforceFatigue: true,
+                enforceMuscleCap: true,
+              )) {
+                addExercise(reduced, isCoreSlot: spec.isCoreRegion);
+                placed = true;
+                break;
+              }
+            }
+            if (placed) break;
+          }
+        }
+        if (!placed && isCardioSlot) {
+          for (final candidate in candidates) {
+            final shortened = prescribe(candidate, cardioMinutesOverride: 5);
+            if (canAdd(
+              shortened,
+              enforceFamily: true,
+              enforceFatigue: true,
+              enforceMuscleCap: true,
+            )) {
+              addExercise(shortened, isCoreSlot: spec.isCoreRegion);
+              break;
+            }
           }
         }
       }
 
       // 3. Respaldo si las limitaciones o un catálogo pequeño dejaron la sesión muy corta.
+      final hasNonCardioInPool = pool.any((e) => e.type != 'cardio');
       final fallbackTarget = beginner ? 3 : 4;
       if (selected.length < fallbackTarget) {
         final fallback = List<WorkoutExercise>.of(pool)
           ..sort((a, b) {
+            final aStrength = a.type != 'cardio';
+            final bStrength = b.type != 'cardio';
+            if (aStrength != bStrength) return aStrength ? -1 : 1;
             final aRegion = primaryMuscleKeys(a).any(bp.regionMuscles.contains);
             final bRegion = primaryMuscleKeys(b).any(bp.regionMuscles.contains);
             if (aRegion != bRegion) return aRegion ? -1 : 1;
@@ -912,6 +1070,11 @@ class SplitPlanner {
           });
         for (final candidate in fallback) {
           if (selected.length >= fallbackTarget) break;
+          if (!shouldTryCardio &&
+              hasNonCardioInPool &&
+              candidate.type == 'cardio') {
+            continue;
+          }
           final prescribed = prescribe(candidate);
           if (canAdd(
             prescribed,
@@ -920,6 +1083,21 @@ class SplitPlanner {
             enforceMuscleCap: true,
           )) {
             addExercise(prescribed, isCoreSlot: false);
+            continue;
+          }
+          if (prescribed.type != 'cardio' && prescribed.sets > 2) {
+            for (var sTry = prescribed.sets - 1; sTry >= 2; sTry--) {
+              final reduced = prescribe(candidate, setsOverride: sTry);
+              if (canAdd(
+                reduced,
+                enforceFamily: true,
+                enforceFatigue: true,
+                enforceMuscleCap: true,
+              )) {
+                addExercise(reduced, isCoreSlot: false);
+                break;
+              }
+            }
           }
         }
       }
@@ -927,12 +1105,20 @@ class SplitPlanner {
       // Degradación controlada extrema (solo para catálogos mínimos inyectados).
       if (selected.length < 2) {
         final lastResort = List<WorkoutExercise>.of(pool)
-          ..sort(
-            (a, b) => scoreCandidate(b, null, seedOffset: dayIndex)
-                .compareTo(scoreCandidate(a, null, seedOffset: dayIndex)),
-          );
+          ..sort((a, b) {
+            final aStrength = a.type != 'cardio';
+            final bStrength = b.type != 'cardio';
+            if (aStrength != bStrength) return aStrength ? -1 : 1;
+            return scoreCandidate(b, null, seedOffset: dayIndex)
+                .compareTo(scoreCandidate(a, null, seedOffset: dayIndex));
+          });
         for (final candidate in lastResort) {
           if (selected.length >= 2) break;
+          if (!shouldTryCardio &&
+              hasNonCardioInPool &&
+              candidate.type == 'cardio') {
+            continue;
+          }
           final prescribed = prescribe(candidate);
           if (canAdd(
             prescribed,
@@ -950,15 +1136,38 @@ class SplitPlanner {
           selected.length > 1 &&
           selected.map((e) => e.stableId).toSet().length == previousIds.length &&
           selected.every((e) => previousIds.contains(e.stableId))) {
-        final alt = pool
+        final minStrength = profile.minutesPerSession <= 20 ? 1 : 2;
+        final swapCandidates = pool
             .where((e) => !usedIds.contains(e.stableId))
             .where((e) => !usedFamilies.contains(redundancyFamily(e)))
+            .where((e) => !personalization.history.hasRecentDiscomfort(e))
+            .where((e) {
+              if (e.type != 'cardio') return true;
+              if (!shouldTryCardio) return false;
+              final prefix = selected.take(selected.length - 1).toList();
+              final hasCardio = prefix.any((x) => x.type == 'cardio');
+              final strengthCount = prefix
+                  .where((x) => x.type != 'cardio')
+                  .length;
+              return !hasCardio && strengthCount >= minStrength;
+            })
+            .toList()
+          ..sort((a, b) {
+            final aStrength = a.type != 'cardio';
+            final bStrength = b.type != 'cardio';
+            if (aStrength != bStrength) return aStrength ? -1 : 1;
+            return scoreCandidate(b, null, seedOffset: dayIndex)
+                .compareTo(scoreCandidate(a, null, seedOffset: dayIndex));
+          });
+        final alt = swapCandidates
             .map(prescribe)
             .where((e) {
               final trial = WorkoutDay(
                 dayNumber: dayIndex + 1,
                 title: bp.title,
                 focus: bp.focus,
+                warmupMinutes: dayWarmup.minutes,
+                warmupSummary: dayWarmup.summary,
                 exercises: [...selected.take(selected.length - 1), e],
               );
               return estimator.minutes(trial) <= profile.minutesPerSession &&
@@ -1009,13 +1218,21 @@ class SplitPlanner {
           : bp.title;
       final focus = useAdaptedTitle ? profile.goal : bp.focus;
 
-      days.add(
-        WorkoutDay(
-          dayNumber: dayIndex + 1,
-          title: title,
-          focus: focus,
+      final draftDay = WorkoutDay(
+        dayNumber: dayIndex + 1,
+        title: title,
+        focus: focus,
+        exercises: selected,
+        warmupMinutes: dayWarmup.minutes,
+        warmupSummary: dayWarmup.summary,
+        recommendedRecoveryHours: PrescriptionEngine.recommendedDayRecoveryHours(
+          isRecoveryDay: false,
           exercises: selected,
+          personalization: personalization,
         ),
+      );
+      days.add(
+        draftDay.copyWith(estimatedMinutes: estimator.minutes(draftDay)),
       );
 
       for (final e in selected) {
@@ -1023,10 +1240,18 @@ class SplitPlanner {
             (weeklyExerciseCount[e.stableId] ?? 0) + 1;
         final fam = redundancyFamily(e);
         weeklyFamilyCount[fam] = (weeklyFamilyCount[fam] ?? 0) + 1;
+        if (e.type != 'cardio') {
+          for (final m in primaryMuscleKeys(e)) {
+            weeklyEffectiveSets[m] = (weeklyEffectiveSets[m] ?? 0) + e.sets;
+          }
+          for (final m in secondaryMuscleKeys(e)) {
+            weeklyEffectiveSets[m] =
+                (weeklyEffectiveSets[m] ?? 0) + e.sets * 0.5;
+          }
+        }
       }
     }
 
-    final now = clock();
     final plan = WorkoutPlan(
       name: 'Rutina personalizada inicial',
       goal: profile.goal,
@@ -1036,8 +1261,12 @@ class SplitPlanner {
       plannedMinutes: profile.minutesPerSession,
       source: 'rules',
       isDemo: false,
-      changeReason:
-          'Plan inicial con distribución ${splitType.displayName} según evaluación',
+      changeReason: personalization.buildChangeReason(splitType),
+      recoveryNotes: PrescriptionEngine.weeklyRecoveryNotes(
+        splitType: splitType,
+        profile: profile,
+        personalization: personalization,
+      ),
     );
     final issues = WorkoutPlanValidator(
       catalog,
@@ -1051,6 +1280,7 @@ class SplitPlanner {
     required _DayBlueprint blueprint,
     required List<WorkoutExercise> pool,
     required TrainingProfile profile,
+    required PersonalizationProfile personalization,
     required bool noCardio,
     required Set<String> previousIds,
     required WorkoutDurationEstimator estimator,
@@ -1060,24 +1290,16 @@ class SplitPlanner {
     final usedIds = <String>{};
     final usedFamilies = <String>{};
 
-    WorkoutExercise prescribeRecovery(WorkoutExercise e) {
-      if (e.type == 'cardio') {
-        final targetMinutes = profile.minutesPerSession >= 45 ? 10 : 5;
-        return e.copyWith(
-          sets: 1,
-          targetMin: targetMinutes,
-          targetMax: targetMinutes,
-          restSeconds: 0,
-        );
-      }
-      return e.copyWith(
-        sets: 2,
-        targetMin: 12,
-        targetMax: 15,
-        targetRir: 3,
-        restSeconds: 45,
-      );
-    }
+    final recoveryWarmup = PrescriptionEngine.buildWarmup(
+      profile: profile,
+      personalization: personalization,
+      regionMuscles: blueprint.regionMuscles,
+      isRecoveryDay: true,
+      hasHighFatiguePotential: false,
+    );
+
+    WorkoutExercise prescribeRecovery(WorkoutExercise e) =>
+        PrescriptionEngine.prescribeRecoveryExercise(e, profile: profile);
 
     bool fits(WorkoutExercise prescribed) {
       if (usedIds.contains(prescribed.stableId)) return false;
@@ -1086,6 +1308,8 @@ class SplitPlanner {
         dayNumber: dayNumber,
         title: blueprint.title,
         focus: blueprint.focus,
+        warmupMinutes: recoveryWarmup.minutes,
+        warmupSummary: recoveryWarmup.summary,
         exercises: [...selected, prescribed],
       );
       return estimator.minutes(trial) <= profile.minutesPerSession;
@@ -1103,11 +1327,29 @@ class SplitPlanner {
       if (e.mediaStatus == 'video') score += 4;
       if (e.type == 'cardio') {
         if (_gentleCardioIds.contains(e.id)) score += 30;
-        if (e.id == 'treadmill_run') score -= 25;
+        if (e.id == 'treadmill_run') {
+          score -=
+              (personalization.avoidHighImpactRunning ||
+                  personalization.preferLowImpactCardio)
+              ? 60
+              : 25;
+        }
+        if (personalization.preferences.preferredCardioIds.contains(e.id) &&
+            !(personalization.avoidHighImpactRunning &&
+                e.id == 'treadmill_run')) {
+          score += 24;
+        }
       } else {
-        if (isGym && e.equipment == 'bodyweight') score -= 12;
+        if (isGym &&
+            e.equipment == 'bodyweight' &&
+            !personalization.preferences.prefersBodyweight) {
+          score -= 12;
+        }
         if (classifySlot(e) == MovementSlot.core) score += 20;
         if (classifySlot(e) == MovementSlot.rearDeltUpperBack) score += 10;
+      }
+      if (personalization.history.hasRecentDiscomfort(e)) {
+        score -= 80;
       }
       if (previousIds.contains(e.stableId)) score -= 30;
       return score;
@@ -1180,12 +1422,16 @@ class SplitPlanner {
       ),
     );
 
-    return WorkoutDay(
+    final draft = WorkoutDay(
       dayNumber: dayNumber,
       title: blueprint.title,
       focus: blueprint.focus,
       exercises: selected,
+      warmupMinutes: recoveryWarmup.minutes,
+      warmupSummary: recoveryWarmup.summary,
+      recommendedRecoveryHours: 24,
     );
+    return draft.copyWith(estimatedMinutes: estimator.minutes(draft));
   }
 
   static List<_DayBlueprint> _blueprintsFor(SplitType type) {

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../data/exercise_catalog_repository.dart';
+import '../data/training_rules.dart';
 import '../models/workout_plan.dart';
 import '../widgets/exercise_video_player.dart';
 
@@ -199,17 +200,60 @@ class _WorkoutResultPageState extends State<WorkoutResultPage> {
                     ),
                   ),
                   subtitle: Text(
-                    '${day.exercises.length} ejercicios · ${day.focus}',
+                    () {
+                      final estMin =
+                          day.estimatedMinutes ??
+                          const WorkoutDurationEstimator().minutes(day);
+                      final recoverySuffix =
+                          day.recommendedRecoveryHours != null
+                          ? ' · Recup. ${day.recommendedRecoveryHours}h'
+                          : '';
+                      return '${day.exercises.length} ejercicios · ~$estMin min$recoverySuffix · ${day.focus}';
+                    }(),
                     style: const TextStyle(
                       color: AppColors.textMuted,
                       fontSize: 12,
                     ),
                   ),
                   childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                  children: day.exercises
-                      .asMap()
-                      .entries
-                      .map((entry) {
+                  children: [
+                    if (day.warmupSummary.isNotEmpty)
+                      Container(
+                        margin: const EdgeInsets.only(top: 6),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF1F1F25),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: const Color(0xFF2C2C34)),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Icon(
+                              Icons.whatshot_outlined,
+                              size: 16,
+                              color: AppColors.brand,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Calentamiento: ${day.warmupSummary}',
+                                style: const TextStyle(
+                                  color: AppColors.textMuted,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ...day.exercises
+                        .asMap()
+                        .entries
+                        .map((entry) {
                         final idx = entry.key + 1;
                         final exercise = entry.value;
                         final hasVideo =
@@ -259,7 +303,9 @@ class _WorkoutResultPageState extends State<WorkoutResultPage> {
                                     ),
                                     const SizedBox(height: 4),
                                     Text(
-                                      '${exercise.muscleGroup} · ${exercise.sets} series × ${exercise.repetitions} reps · ${exercise.restSeconds}s descanso',
+                                      exercise.type == 'cardio'
+                                          ? '${exercise.muscleGroup} · ${exercise.repetitions}'
+                                          : '${exercise.muscleGroup} · ${exercise.sets}×${exercise.repetitions} · RIR ${exercise.targetRir} · ${exercise.restSeconds}s descanso',
                                       style: const TextStyle(
                                         color: AppColors.brand,
                                         fontSize: 12,
@@ -301,8 +347,8 @@ class _WorkoutResultPageState extends State<WorkoutResultPage> {
                             ],
                           ),
                         );
-                      })
-                      .toList(),
+                      }),
+                  ],
                 ),
               ),
             ),

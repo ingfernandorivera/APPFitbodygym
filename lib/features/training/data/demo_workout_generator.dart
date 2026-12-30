@@ -1,5 +1,6 @@
 import '../../assessment/models/training_profile.dart';
 import '../models/workout_plan.dart';
+import '../models/workout_session.dart';
 import 'exercise_catalog.dart';
 import 'split_planner.dart';
 import 'training_rules.dart';
@@ -14,7 +15,12 @@ class DemoWorkoutGenerator {
   final List<WorkoutExercise> catalog;
   final DateTime Function() clock;
 
-  WorkoutPlan generate(TrainingProfile profile, {WorkoutPlan? proposal}) {
+  WorkoutPlan generate(
+    TrainingProfile profile, {
+    WorkoutPlan? proposal,
+    List<WorkoutSession> history = const [],
+    Map<String, Set<String>> trainerAlternatives = const {},
+  }) {
     if (proposal != null) {
       final issues = WorkoutPlanValidator(
         catalog,
@@ -24,6 +30,13 @@ class DemoWorkoutGenerator {
       }
       return proposal;
     }
-    return SplitPlanner(catalog: catalog, clock: clock).generate(profile);
+    return SplitPlanner(
+      catalog: catalog,
+      clock: clock,
+    ).generate(
+      profile,
+      history: history,
+      trainerAlternatives: trainerAlternatives,
+    );
   }
 }

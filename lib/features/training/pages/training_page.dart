@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../data/exercise_catalog_repository.dart';
+import '../data/training_rules.dart';
 import '../data/workout_history_store.dart';
 import '../data/workout_plan_store.dart';
 import '../models/workout_plan.dart';
@@ -90,10 +91,7 @@ class _TrainingPageState extends State<TrainingPage> {
     final enrichedPlan = plan.copyWith(
       days: plan.days
           .map(
-            (d) => WorkoutDay(
-              dayNumber: d.dayNumber,
-              title: d.title,
-              focus: d.focus,
+            (d) => d.copyWith(
               exercises: d.exercises
                   .map(
                     (e) => e.copyWith(
@@ -315,7 +313,8 @@ class _TrainingPageState extends State<TrainingPage> {
     required bool isCurrentDay,
     WorkoutSession? session,
   }) {
-    final durationMin = day.exercises.length * 4 + 10;
+    final durationMin =
+        day.estimatedMinutes ?? const WorkoutDurationEstimator().minutes(day);
     final letter = _letterForDay(day.dayNumber);
     final titleText = day.title.isNotEmpty
         ? day.title

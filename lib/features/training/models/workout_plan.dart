@@ -72,7 +72,9 @@ class WorkoutExercise {
     'targetMax': ?targetMax,
     'targetRir': ?targetRir,
     if (targetMin != null && targetMax != null)
-      'repetitions': '$targetMin-$targetMax',
+      'repetitions': type == 'cardio'
+          ? (targetMin == targetMax ? '$targetMin min' : '$targetMin-$targetMax min')
+          : '$targetMin-$targetMax',
     'mediaUrl': ?mediaUrl,
     'mediaStatus': ?mediaStatus,
   });
@@ -148,18 +150,52 @@ class WorkoutDay {
     required this.title,
     required this.focus,
     required this.exercises,
+    this.warmupMinutes,
+    this.warmupSummary = '',
+    this.estimatedMinutes,
+    this.recommendedRecoveryHours,
   });
 
   final int dayNumber;
   final String title;
   final String focus;
   final List<WorkoutExercise> exercises;
+  final int? warmupMinutes;
+  final String warmupSummary;
+  final int? estimatedMinutes;
+  final int? recommendedRecoveryHours;
+
+  WorkoutDay copyWith({
+    int? dayNumber,
+    String? title,
+    String? focus,
+    List<WorkoutExercise>? exercises,
+    int? warmupMinutes,
+    String? warmupSummary,
+    int? estimatedMinutes,
+    int? recommendedRecoveryHours,
+  }) => WorkoutDay(
+    dayNumber: dayNumber ?? this.dayNumber,
+    title: title ?? this.title,
+    focus: focus ?? this.focus,
+    exercises: exercises ?? this.exercises,
+    warmupMinutes: warmupMinutes ?? this.warmupMinutes,
+    warmupSummary: warmupSummary ?? this.warmupSummary,
+    estimatedMinutes: estimatedMinutes ?? this.estimatedMinutes,
+    recommendedRecoveryHours:
+        recommendedRecoveryHours ?? this.recommendedRecoveryHours,
+  );
 
   Map<String, dynamic> toJson() => {
     'dayNumber': dayNumber,
     'title': title,
     'focus': focus,
     'exercises': exercises.map((exercise) => exercise.toJson()).toList(),
+    if (warmupMinutes != null) 'warmupMinutes': warmupMinutes,
+    if (warmupSummary.isNotEmpty) 'warmupSummary': warmupSummary,
+    if (estimatedMinutes != null) 'estimatedMinutes': estimatedMinutes,
+    if (recommendedRecoveryHours != null)
+      'recommendedRecoveryHours': recommendedRecoveryHours,
   };
 
   factory WorkoutDay.fromJson(Map<String, dynamic> json) => WorkoutDay(
@@ -169,6 +205,11 @@ class WorkoutDay {
     exercises: (json['exercises'] as List<dynamic>)
         .map((item) => WorkoutExercise.fromJson(item as Map<String, dynamic>))
         .toList(),
+    warmupMinutes: (json['warmupMinutes'] as num?)?.toInt(),
+    warmupSummary: json['warmupSummary'] as String? ?? '',
+    estimatedMinutes: (json['estimatedMinutes'] as num?)?.toInt(),
+    recommendedRecoveryHours:
+        (json['recommendedRecoveryHours'] as num?)?.toInt(),
   );
 }
 
@@ -188,6 +229,7 @@ class WorkoutPlan {
     this.plannedMinutes = 60,
     this.source = 'legacy',
     this.changeReason = '',
+    this.recoveryNotes = '',
   });
 
   final String? _id;
@@ -195,7 +237,7 @@ class WorkoutPlan {
   final DateTime? _startDate;
   DateTime get startDate => _startDate ?? createdAt;
   final int version, block, week, totalWeeks, plannedMinutes;
-  final String source, changeReason;
+  final String source, changeReason, recoveryNotes;
   WorkoutPlan copyWith({
     String? name,
     String? goal,
@@ -204,6 +246,7 @@ class WorkoutPlan {
     String? id,
     String? source,
     String? changeReason,
+    String? recoveryNotes,
     int? week,
     int? totalWeeks,
     int? block,
@@ -216,6 +259,7 @@ class WorkoutPlan {
     'id': ?id,
     'source': ?source,
     'changeReason': ?changeReason,
+    'recoveryNotes': ?recoveryNotes,
     'week': ?week,
     'totalWeeks': ?totalWeeks,
     'block': ?block,
@@ -242,6 +286,7 @@ class WorkoutPlan {
     'plannedMinutes': plannedMinutes,
     'source': source,
     'changeReason': changeReason,
+    if (recoveryNotes.isNotEmpty) 'recoveryNotes': recoveryNotes,
   };
 
   factory WorkoutPlan.fromJson(Map<String, dynamic> json) => WorkoutPlan(
@@ -261,5 +306,6 @@ class WorkoutPlan {
     plannedMinutes: json['plannedMinutes'] as int? ?? 60,
     source: json['source'] as String? ?? 'legacy',
     changeReason: json['changeReason'] as String? ?? '',
+    recoveryNotes: json['recoveryNotes'] as String? ?? '',
   );
 }

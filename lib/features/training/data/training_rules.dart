@@ -1,6 +1,7 @@
 import '../../assessment/models/training_profile.dart';
 import '../models/workout_plan.dart';
 import '../models/workout_session.dart';
+import 'exercise_catalog.dart';
 
 String normalized(String value) => value
     .toLowerCase()
@@ -22,11 +23,25 @@ class WorkoutDurationEstimator {
   int exerciseSeconds(WorkoutExercise e) => e.type == 'cardio'
       ? e.minReps * 60
       : e.sets * (e.maxReps * 4 + 10) + (e.sets - 1) * e.restSeconds;
-  int daySeconds(WorkoutDay day) =>
-      300 +
-      day.exercises.fold<int>(0, (sum, e) => sum + exerciseSeconds(e) + 45);
+  int daySeconds(WorkoutDay day) {
+    final warmupSeconds =
+        (day.warmupMinutes != null && day.warmupMinutes! > 0)
+        ? day.warmupMinutes! * 60
+        : 300;
+    return warmupSeconds +
+        day.exercises.fold<int>(0, (sum, e) => sum + exerciseSeconds(e) + 45);
+  }
   int minutes(WorkoutDay day) => (daySeconds(day) / 60).ceil();
 }
+
+RegExp negatedPreferencePattern(String targetPattern) => RegExp(
+  r'\b(?:sin|no|evitar|nada de)\s+(?:(?:hacer|usar|quiero|me gusta\w*)\s+)*(?:el\s+|la\s+|los\s+|las\s+)?(?:' +
+      targetPattern +
+      r')\b',
+);
+
+bool hasNegatedPreference(String normalizedPreferences, String targetPattern) =>
+    negatedPreferencePattern(targetPattern).hasMatch(normalizedPreferences);
 
 bool painReport(String text) =>
     RegExp(
@@ -39,6 +54,13 @@ bool painReport(String text) =>
     );
 
 bool allowedExercise(WorkoutExercise e, TrainingProfile profile) {
+  if (ExerciseCatalog.isExcluded(
+    id: e.id,
+    catalogId: e.catalogId,
+    name: e.name,
+  )) {
+    return false;
+  }
   final limitations = normalized(profile.limitations).trim();
   final pattern = e.movementPattern ?? '';
   final muscles = normalized(
@@ -124,7 +146,6 @@ bool allowedExercise(WorkoutExercise e, TrainingProfile profile) {
           e.id == 'sumo_squat_barbell' ||
           e.id == 'barbell_split_squat' ||
           e.id == 'barbell_row' ||
-          e.id == 'good_mornings_barbell' ||
           e.id == 'rack_pull' ||
           e.id == 'deadlift_conventional' ||
           e.id == 'deadlift_sumo')) {
@@ -134,11 +155,27 @@ bool allowedExercise(WorkoutExercise e, TrainingProfile profile) {
   final place = normalized(profile.trainingLocation);
   final home = place.contains('casa') || place.contains('aire libre');
   final preferences = normalized(profile.preferences);
-  if (preferences.contains('sin cardio') && e.type == 'cardio') return false;
-  if (preferences.contains('sin mancuernas') && e.equipment == 'dumbbell') {
+  if (hasNegatedPreference(preferences, 'cardio') && e.type == 'cardio') {
     return false;
   }
-  if (preferences.contains('sin maquinas') && e.equipment == 'machine') {
+  if (hasNegatedPreference(preferences, r'correr|impacto|saltos|trotar') &&
+      e.id == 'treadmill_run') {
+    return false;
+  }
+  if (hasNegatedPreference(preferences, r'mancuernas?') &&
+      e.equipment == 'dumbbell') {
+    return false;
+  }
+  if (hasNegatedPreference(preferences, r'maquinas?') &&
+      e.equipment == 'machine') {
+    return false;
+  }
+  if (hasNegatedPreference(preferences, r'barras?') &&
+      e.equipment == 'barbell') {
+    return false;
+  }
+  if (hasNegatedPreference(preferences, r'poleas?|cables?') &&
+      e.equipment == 'cable') {
     return false;
   }
   if (e.equipment == 'bodyweight') return true;

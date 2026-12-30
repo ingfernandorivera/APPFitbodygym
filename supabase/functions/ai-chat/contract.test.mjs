@@ -185,6 +185,127 @@ export async function runContractTests(
     'Rechaza máquina en casa',
   );
 
+  // Punto 6: ejercicios más allá del índice 100 deben ser aceptados
+  for (const tailId of ['glute_bridge', 'plank_hold', 'dumbbell_row', 'calf_raise']) {
+    const tailAction = structuredClone(action);
+    tailAction.payload.plan.days[0].exercises[0].id = tailId;
+    testAssert(
+      check(tailAction).type,
+      'propose_workout',
+      `Acepta ejercicio después del índice 100: ${tailId}`,
+    );
+  }
+
+  // Punto 6: los 6 ejercicios retirados por el gimnasio se rechazan siempre
+  for (const excludedId of [
+    'incline_chest_machine_unilateral',
+    'ex_009_incline_chest_machine_unilateral',
+    'reverse_cable_crossover',
+    'ex_023_reverse_cable_crossover',
+    'cable_woodchop',
+    'ex_078_cable_woodchop',
+    'good_mornings_barbell',
+    'ex_092_good_mornings_barbell',
+    'hyperextension_isometric_hold',
+    'ex_094_hyperextension_isometric_hold',
+    'assisted_scapular_depression',
+    'ex_095_assisted_scapular_depression',
+  ]) {
+    const bad = structuredClone(action);
+    bad.payload.plan.days[0].exercises[0].id = excludedId;
+    testAssert(
+      check(bad).type,
+      'answer',
+      `Rechaza ejercicio excluido: ${excludedId}`,
+    );
+  }
+
+  // Punto 6: preserva catalogId, mediaUrl y mediaStatus usando id o catalogId
+  const videoAction = structuredClone(action);
+  videoAction.payload.plan.days[0].exercises[0].id = 'bench_press_barbell';
+  const videoRes = check(videoAction);
+  testAssert(videoRes.type, 'propose_workout');
+  testAssert(
+    videoRes.payload.plan.days[0].exercises[0].catalogId,
+    'ex_001_bench_press_barbell',
+    'Preserva catalogId canónico',
+  );
+  testAssert(
+    videoRes.payload.plan.days[0].exercises[0].mediaStatus,
+    'video',
+    'Preserva mediaStatus video',
+  );
+  testAssert(
+    Boolean(videoRes.payload.plan.days[0].exercises[0].mediaUrl?.includes('supabase.co')),
+    true,
+    'Preserva mediaUrl oficial',
+  );
+
+  // Punto 6: preferencias alineadas con Flutter + cardio "8 min" + campos Punto 5
+  const cardioAction = structuredClone(action);
+  cardioAction.payload.plan.plannedMinutes = 45;
+  cardioAction.payload.plan.recoveryNotes = 'Deja 48 h entre sesiones.';
+  cardioAction.payload.plan.days[0].warmupMinutes = 6;
+  cardioAction.payload.plan.days[0].warmupSummary = '6 min: movilidad general.';
+  cardioAction.payload.plan.days[0].recommendedRecoveryHours = 48;
+  cardioAction.payload.plan.days[0].exercises[0] = {
+    id: 'treadmill_walk',
+    sets: 1,
+    restSeconds: 0,
+    targetMin: 8,
+    targetMax: 8,
+    targetRir: 2,
+  };
+  const cardioRes = check(cardioAction);
+  testAssert(cardioRes.type, 'propose_workout');
+  testAssert(cardioRes.payload.plan.days[0].exercises[0].repetitions, '8 min');
+  testAssert(cardioRes.payload.plan.days[0].warmupMinutes, 6);
+  testAssert(cardioRes.payload.plan.days[0].recommendedRecoveryHours, 48);
+  testAssert(cardioRes.payload.plan.recoveryNotes, 'Deja 48 h entre sesiones.');
+
+  testAssert(
+    check(cardioAction, {
+      daysPerWeek: 2,
+      minutesPerSession: 45,
+      preferences: 'sin cardio',
+    }).type,
+    'answer',
+    'Rechaza cardio con preferencia sin cardio',
+  );
+  const barbellAction = structuredClone(action);
+  barbellAction.payload.plan.days[0].exercises[0].id = 'bench_press_barbell';
+  testAssert(
+    check(barbellAction, {
+      daysPerWeek: 2,
+      minutesPerSession: 30,
+      preferences: 'no me gustan las barras',
+    }).type,
+    'answer',
+    'Rechaza barra con negación natural',
+  );
+  const cableAction = structuredClone(action);
+  cableAction.payload.plan.days[0].exercises[0].id = 'rope_tricep_pushdown';
+  testAssert(
+    check(cableAction, {
+      daysPerWeek: 2,
+      minutesPerSession: 30,
+      preferences: 'sin poleas',
+    }).type,
+    'answer',
+    'Rechaza polea con preferencia sin poleas',
+  );
+  const runAction = structuredClone(cardioAction);
+  runAction.payload.plan.days[0].exercises[0].id = 'treadmill_run';
+  testAssert(
+    check(runAction, {
+      daysPerWeek: 2,
+      minutesPerSession: 45,
+      preferences: 'sin correr',
+    }).type,
+    'answer',
+    'Rechaza carrera con preferencia sin correr',
+  );
+
   testAssert(
     sanitizeResponse('{broken', catalog, null, null).type,
     'answer',

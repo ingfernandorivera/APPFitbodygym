@@ -505,6 +505,39 @@ class _WorkoutSessionPageState extends State<WorkoutSessionPage> {
                     ],
                   ),
                 ),
+                if (widget.day.warmupSummary.isNotEmpty)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF17171B),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFF282830)),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(
+                          Icons.whatshot_outlined,
+                          size: 16,
+                          color: AppColors.brand,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Calentamiento: ${widget.day.warmupSummary}',
+                            style: const TextStyle(
+                              color: AppColors.textMuted,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 // LISTADO DE EJERCICIOS PENDIENTES
                 ...pendingInputs.asMap().entries.map((entry) {
                   final index = entry.key;
@@ -906,6 +939,7 @@ class _WorkoutSessionPageState extends State<WorkoutSessionPage> {
                                 final chosen = await chooseSessionAlternative(
                                   context,
                                   widget.day.exercises[inputs.indexOf(input)],
+                                  storageUserId: widget.storageUserId,
                                 );
                                 if (!mounted || chosen == null || saving) {
                                   return;

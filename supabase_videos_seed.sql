@@ -1,21 +1,22 @@
 -- FitBodyGym App - Sincronización limpia e idempotente de public.exercise_catalog
 -- Proyecto Supabase ID: iqlxotcjmvixnisetpiy
--- Bucket público: exercise-videos (74 videos verificados HTTP 200)
+-- Bucket público: exercise-videos (90 videos verificados HTTP 200; 100 % del catálogo oficial activo)
+-- 6 ejercicios retirados (#009, #023, #078, #092, #094, #095) quedan con is_active = false.
 --
 -- Seguro y no destructivo:
---   1. Desactiva (is_active = false) las filas antiguas/duplicadas sin usar DELETE,
+--   1. Desactiva (is_active = false) las filas antiguas/duplicadas y los 6 retirados sin usar DELETE,
 --      para respetar las llaves foráneas (ON DELETE RESTRICT) de workout_exercises.
---   2. Inserta o actualiza los 74 ejercicios oficiales con sus nombres y equipment exactos.
+--   2. Inserta o actualiza los 90 ejercicios oficiales activos con sus nombres, equipment y videos exactos.
 --   3. No usa las columnas slug ni metadata (no existen en el esquema actual en producción).
 --
 -- Ejecutar en: https://supabase.com/dashboard/project/iqlxotcjmvixnisetpiy/sql/new
 
 BEGIN;
 
--- 1. Desactivar registros previos y duplicados fantasma (la app filtra is_active = true)
+-- 1. Desactivar registros previos, duplicados fantasma y ejercicios retirados (la app filtra is_active = true)
 UPDATE public.exercise_catalog SET is_active = false;
 
--- 2. Insertar / reactivar los 74 ejercicios oficiales con video verificado
+-- 2. Insertar / reactivar los 90 ejercicios oficiales activos con video verificado (HTTP 200)
 INSERT INTO public.exercise_catalog (name, muscle_group, equipment, instructions, media_url, media_type, is_active)
 VALUES
   -- ex_001_bench_press_barbell
@@ -78,6 +79,16 @@ VALUES
     'video',
     true
   ),
+  -- ex_007_incline_dumbbell_flyes
+  (
+    'Aperturas inclinadas con mancuernas',
+    'Pecho',
+    'dumbbell',
+    'Banco a 30–45 grados, brazos arriba con leve flexión fija de codos; segunda fase con apertura amplia y controlada a ambos lados.',
+    'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/007_aperturas_inclinadas_mancuernas.mp4',
+    'video',
+    true
+  ),
   -- ex_008_incline_chest_machine
   (
     'Press inclinado en máquina con discos',
@@ -108,6 +119,16 @@ VALUES
     'video',
     true
   ),
+  -- ex_012_cable_crossover_mid
+  (
+    'Cruce de poleas a media altura',
+    'Pecho',
+    'cable',
+    'Poleas alineadas con el pecho. Fase inicial con brazos abiertos horizontalmente; fase final con manijas juntas delante del esternón. Mantén codos ligeramente flexionados y torso estable.',
+    'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/012_cruce_poleas_media_altura.mp4',
+    'video',
+    true
+  ),
   -- ex_013_cable_crossover_low_to_high
   (
     'Cruce de poleas bajo a alto',
@@ -125,6 +146,16 @@ VALUES
     'cable',
     'Colócate de espaldas a las poleas, posición escalonada. Fase inicial con manijas junto al pecho y codos detrás; fase final empujando al frente hasta extender brazos.',
     'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/013_press_pecho_pie_polea.mp4',
+    'video',
+    true
+  ),
+  -- ex_015_lat_pulldown
+  (
+    'Jalón al pecho con agarre ancho',
+    'Espalda y deltoides posteriores',
+    'machine',
+    'Siéntate con muslos fijados, agarre prono más ancho que hombros. Fase inicial con brazos extendidos arriba; fase final llevando barra a la parte alta del pecho, codos hacia abajo y atrás, sin inclinar excesivamente el torso.',
+    'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/jalon_pecho_agarre_ancho.mp4',
     'video',
     true
   ),
@@ -218,6 +249,16 @@ VALUES
     'video',
     true
   ),
+  -- ex_026_assisted_pull_up_neutral
+  (
+    'Dominada asistida neutra',
+    'Espalda y deltoides posteriores',
+    'machine',
+    'Mantén las palmas enfrentadas, rodillas sobre plataforma. Realiza descenso controlado con brazos extendidos y ascenso hasta acercar pecho a manijas.',
+    'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/026_dominada_asistida_neutra.mp4',
+    'video',
+    true
+  ),
   -- ex_027_inverted_row_smith
   (
     'Remo invertido en Smith',
@@ -225,6 +266,16 @@ VALUES
     'smith_machine',
     'Barra fijada a altura segura. Cuerpo recto e inclinado bajo la barra, talones apoyados. Fase inicial con brazos extendidos; fase final llevando el pecho a la barra sin flexionar cadera.',
     'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/027_remo_invertido_smith.mp4',
+    'video',
+    true
+  ),
+  -- ex_028_barbell_row
+  (
+    'Remo con barra',
+    'Espalda y deltoides posteriores',
+    'barbell',
+    'Colócate de pie con bisagra de cadera, columna neutra y barra bajo hombros. Fase inicial con brazos extendidos; fase final llevando barra hacia abdomen bajo, codos atrás.',
+    'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/028_remo_con_barra.mp4',
     'video',
     true
   ),
@@ -398,6 +449,26 @@ VALUES
     'video',
     true
   ),
+  -- ex_046_bar_tricep_pushdown
+  (
+    'Jalón de tríceps con barra',
+    'Bíceps y tríceps',
+    'cable',
+    'Barra parte a la altura del pecho y termina frente a muslos mediante extensión de codos, muñecas neutrales y torso quieto.',
+    'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/046_jalon_triceps_barra.mp4',
+    'video',
+    true
+  ),
+  -- ex_047_overhead_cable_tricep_extension
+  (
+    'Extensión de tríceps sobre la cabeza con cuerda',
+    'Bíceps y tríceps',
+    'cable',
+    'Colócate de espaldas a polea, posición escalonada, cuerda detrás de cabeza y codos apuntando al frente. Fase final extendiendo brazos por encima de la cabeza sin abrir codos.',
+    'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/047_extension_triceps_sobre_cabeza_cuerda.mp4',
+    'video',
+    true
+  ),
   -- ex_048_assisted_dip
   (
     'Fondo asistido',
@@ -425,6 +496,16 @@ VALUES
     'machine',
     'Pies colocados en la zona alta de la plataforma. Realiza flexión profunda pero segura y extensión controlada sin despegar pelvis.',
     'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/050.%20Prensa%20con%20pies%20altos.mp4',
+    'video',
+    true
+  ),
+  -- ex_051_leg_press_wide_stance
+  (
+    'Prensa con postura amplia',
+    'Cuádriceps, glúteos e isquiotibiales',
+    'machine',
+    'Pies más anchos que hombros y puntas ligeramente externas. Rodillas siguen dirección de pies durante descenso y empuje.',
+    'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/051_prensa_postura_amplia.mp4',
     'video',
     true
   ),
@@ -505,6 +586,16 @@ VALUES
     'dumbbell',
     'Colócate erguido con mancuernas a los lados; fase final dando un paso al frente y descendiendo ambas rodillas, rodilla delantera alineada con pie.',
     'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/059_zancada_mancuernas_loop_5s.mp4',
+    'video',
+    true
+  ),
+  -- ex_060_deadlift_conventional
+  (
+    'Peso muerto convencional',
+    'Cuádriceps, glúteos e isquiotibiales',
+    'barbell',
+    'Barra sobre mediopié, espalda neutra. Fase inicial desde el suelo con caderas y rodillas flexionadas; fase final de pie con barra junto a muslos, sin hiperextender espalda.',
+    'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/060_peso_muerto_convencional.mp4',
     'video',
     true
   ),
@@ -668,6 +759,16 @@ VALUES
     'video',
     true
   ),
+  -- ex_077_pallof_press
+  (
+    'Press Pallof',
+    'Pantorrillas, abdomen y zona lumbar',
+    'cable',
+    'Colócate de lado a la polea, pies firmes. Fase inicial sosteniendo manija junto al esternón; fase final extendiendo brazos al frente sin permitir que torso rote hacia el cable.',
+    'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/077_press_pallof.mp4',
+    'video',
+    true
+  ),
   -- ex_079_hyperextension_45
   (
     'Hiperextensión a 45 grados',
@@ -738,6 +839,26 @@ VALUES
     'video',
     true
   ),
+  -- ex_086_hybrid_climber_elliptical
+  (
+    'Equipo híbrido escaladora/elíptica',
+    'Cardio',
+    'machine',
+    'Mantén los pies apoyados sobre los pedales durante todo el recorrido y el torso erguido. Coordina los brazos móviles con el movimiento de las piernas, siguiendo de forma fluida la trayectoria combinada de ascenso y recorrido elíptico de la máquina.',
+    'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/086_equipo_hibrido_escaladora_eliptica.mp4',
+    'video',
+    true
+  ),
+  -- ex_087_leg_press_low_feet
+  (
+    'Prensa inclinada con pies bajos',
+    'Variantes adicionales compatibles',
+    'machine',
+    'Pies paralelos a anchura de caderas en la zona media-baja de la plataforma, sin colocarlos tan abajo que los talones se levanten. Realiza flexión segura y empuje controlado sin bloquear rodillas.',
+    'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/087_prensa_inclinada_pies_bajos.mp4',
+    'video',
+    true
+  ),
   -- ex_088_belt_squat_calf_raise
   (
     'Elevación de talones en belt squat',
@@ -745,6 +866,36 @@ VALUES
     'machine',
     'Colócate erguido con cinturón conectado a la carga y antepiés sobre una superficie estable. Fase inicial con talones descendidos y fase final de puntillas, rodillas casi extendidas y torso vertical.',
     'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/088_elevacion_talones_belt_squat.mp4',
+    'video',
+    true
+  ),
+  -- ex_089_unilateral_tricep_extension_machine
+  (
+    'Extensión unilateral de tríceps en máquina',
+    'Variantes adicionales compatibles',
+    'machine',
+    'Siéntate y estable. Solo un brazo mueve su empuñadura desde codo flexionado hasta casi extendido; el otro queda relajado y fuera del mecanismo.',
+    'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/089_extension_unilateral_triceps_maquina.mp4',
+    'video',
+    true
+  ),
+  -- ex_090_barbell_split_squat
+  (
+    'Split squat con barra',
+    'Variantes adicionales compatibles',
+    'barbell',
+    'Barra sobre trapecios y postura escalonada fija. Realiza posición alta y descenso vertical flexionando ambas rodillas, talón delantero apoyado y pelvis orientada al frente.',
+    'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/090_split_squat_barra.mp4',
+    'video',
+    true
+  ),
+  -- ex_091_rack_pull
+  (
+    'Rack pull',
+    'Variantes adicionales compatibles',
+    'barbell',
+    'Barra apoyada sobre seguros justo debajo de las rodillas. Fase inicial con bisagra de cadera y columna neutra; fase final erguida con barra junto a muslos y hombros neutrales, sin hiperextender.',
+    'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/091_rack_pull.mp4',
     'video',
     true
   ),
@@ -757,6 +908,16 @@ VALUES
     'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/093_Puente_de_Gluteo_en_Maquina_Smith_Vertical.mp4',
     'video',
     true
+  ),
+  -- ex_096_close_grip_incline_bench_press
+  (
+    'Press inclinado con agarre cerrado',
+    'Variantes adicionales compatibles',
+    'barbell',
+    'Banco a 30–45 grados, manos apenas más estrechas que hombros. Fase alta con barra sobre hombros; fase baja hacia la parte alta del pecho, codos próximos al torso y muñecas alineadas.',
+    'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/096_press_inclinado_agarre_cerrado.mp4',
+    'video',
+    true
   )
 ON CONFLICT (name, equipment) DO UPDATE SET
   muscle_group = EXCLUDED.muscle_group,
@@ -766,50 +927,3 @@ ON CONFLICT (name, equipment) DO UPDATE SET
   is_active = true;
 
 COMMIT;
-
-/*
-  OPCIONAL: 3 videos que YA están en tu carpeta local 'Videos de ejercicios'
-  pero todavía NO se han subido al bucket 'exercise-videos'.
-  Cuando los subas con estos nombres exactos, descomenta y ejecuta este bloque:
-
-BEGIN;
-INSERT INTO public.exercise_catalog (name, muscle_group, equipment, instructions, media_url, media_type, is_active)
-VALUES
-  -- ex_015_lat_pulldown (jalon_pecho_agarre_ancho.mp4)
-  (
-    'Jalón al pecho con agarre ancho',
-    'Espalda y deltoides posteriores',
-    'machine',
-    'Siéntate con muslos fijados, agarre prono más ancho que hombros. Fase inicial con brazos extendidos arriba; fase final llevando barra a la parte alta del pecho, codos hacia abajo y atrás, sin inclinar excesivamente el torso.',
-    'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/jalon_pecho_agarre_ancho.mp4',
-    'video',
-    true
-  ),
-  -- ex_046_bar_tricep_pushdown (046_jalon_triceps_barra.mp4)
-  (
-    'Jalón de tríceps con barra',
-    'Bíceps y tríceps',
-    'cable',
-    'Barra parte a la altura del pecho y termina frente a muslos mediante extensión de codos, muñecas neutrales y torso quieto.',
-    'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/046_jalon_triceps_barra.mp4',
-    'video',
-    true
-  ),
-  -- ex_047_overhead_cable_tricep_extension (047_extension_triceps_sobre_cabeza_cuerda.mp4)
-  (
-    'Extensión de tríceps sobre la cabeza con cuerda',
-    'Bíceps y tríceps',
-    'cable',
-    'Colócate de espaldas a polea, posición escalonada, cuerda detrás de cabeza y codos apuntando al frente. Fase final extendiendo brazos por encima de la cabeza sin abrir codos.',
-    'https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/047_extension_triceps_sobre_cabeza_cuerda.mp4',
-    'video',
-    true
-  )
-ON CONFLICT (name, equipment) DO UPDATE SET
-  muscle_group = EXCLUDED.muscle_group,
-  instructions = EXCLUDED.instructions,
-  media_url = EXCLUDED.media_url,
-  media_type = EXCLUDED.media_type,
-  is_active = true;
-COMMIT;
-*/

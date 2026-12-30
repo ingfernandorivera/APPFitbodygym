@@ -4,23 +4,27 @@ import 'package:fit_body_gym/features/training/data/exercise_catalog.dart';
 import 'package:fit_body_gym/features/training/data/training_rules.dart';
 
 void main() {
-  group('Catálogo Oficial de 96 Ejercicios de Fit Body Gym', () {
-    test('contiene todos los 96 ejercicios oficiales más ejercicios complementarios', () {
-      expect(ExerciseCatalog.exercises.length, greaterThanOrEqualTo(96));
+  group('Catálogo Oficial Activo de 90 Ejercicios de Fit Body Gym', () {
+    test('contiene los 90 ejercicios oficiales activos (sin los 6 retirados) más complementarios', () {
+      const excludedNumbers = {9, 23, 78, 92, 94, 95};
+      expect(ExerciseCatalog.exercises.length, 114);
 
-      // Verificar que los 96 IDs de catálogo ex_001_... a ex_096_... existen
       for (int i = 1; i <= 96; i++) {
         final prefix = 'ex_${i.toString().padLeft(3, '0')}_';
         final found = ExerciseCatalog.exercises.any(
           (e) => e.catalogId?.startsWith(prefix) == true,
         );
-        expect(found, isTrue, reason: 'Falta el ejercicio oficial #$i');
+        if (excludedNumbers.contains(i)) {
+          expect(found, isFalse, reason: 'El ejercicio retirado #$i no debe estar activo');
+        } else {
+          expect(found, isTrue, reason: 'Falta el ejercicio oficial #$i');
+        }
       }
     });
 
-    test('los 74 ejercicios con videos en Supabase Storage tienen mediaUrl público único', () {
+    test('los 90 ejercicios oficiales con videos en Supabase Storage tienen mediaUrl público único', () {
       final exercisesWithVideo = ExerciseCatalog.exercises.where((e) => e.mediaStatus == 'video').toList();
-      expect(exercisesWithVideo.length, 74);
+      expect(exercisesWithVideo.length, 90);
 
       final mediaUrls = <String>[];
       for (final e in exercisesWithVideo) {
@@ -75,13 +79,13 @@ void main() {
       final deadlift = ExerciseCatalog.exercises.firstWhere((e) => e.id == 'deadlift_conventional');
       final romanianDeadlift = ExerciseCatalog.exercises.firstWhere((e) => e.id == 'romanian_deadlift_barbell');
       final squatBarbell = ExerciseCatalog.exercises.firstWhere((e) => e.id == 'squat_barbell');
-      final goodMornings = ExerciseCatalog.exercises.firstWhere((e) => e.id == 'good_mornings_barbell');
+      final rackPull = ExerciseCatalog.exercises.firstWhere((e) => e.id == 'rack_pull');
       final barbellRow = ExerciseCatalog.exercises.firstWhere((e) => e.id == 'barbell_row');
 
       expect(allowedExercise(deadlift, spineProfile), isFalse);
       expect(allowedExercise(romanianDeadlift, spineProfile), isFalse);
       expect(allowedExercise(squatBarbell, spineProfile), isFalse);
-      expect(allowedExercise(goodMornings, spineProfile), isFalse);
+      expect(allowedExercise(rackPull, spineProfile), isFalse);
       expect(allowedExercise(barbellRow, spineProfile), isFalse);
     });
   });

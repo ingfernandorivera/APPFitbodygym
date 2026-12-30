@@ -34,7 +34,16 @@ class ExerciseCatalogRepository {
                 .select()
                 .eq('is_active', true)
                 .order('name');
-      final remote = rows.map((row) => fromRow(row)).toList();
+      final remote = rows
+          .where(
+            (row) => !ExerciseCatalog.isExcluded(
+              id: row['slug'] as String?,
+              catalogId: row['id'] as String?,
+              name: row['name'] as String?,
+            ),
+          )
+          .map((row) => fromRow(row))
+          .toList();
       if (remote.isEmpty) {
         return const CatalogResult(
           ExerciseCatalog.exercises,
@@ -44,9 +53,24 @@ class ExerciseCatalogRepository {
       }
       final merged = {for (final e in ExerciseCatalog.exercises) e.stableId: e};
       for (final e in remote) {
-        merged[e.stableId] = e;
+        if (!ExerciseCatalog.isExcluded(
+          id: e.id,
+          catalogId: e.stableId,
+          name: e.name,
+        )) {
+          merged[e.stableId] = e;
+        }
       }
-      return CatalogResult(merged.values.toList(), CatalogSource.remote);
+      final visible = merged.values
+          .where(
+            (e) => !ExerciseCatalog.isExcluded(
+              id: e.id,
+              catalogId: e.stableId,
+              name: e.name,
+            ),
+          )
+          .toList();
+      return CatalogResult(visible, CatalogSource.remote);
     } catch (_) {
       return const CatalogResult(
         ExerciseCatalog.exercises,
@@ -111,10 +135,7 @@ class ExerciseCatalogRepository {
     return plan.copyWith(
       days: plan.days
           .map(
-            (d) => WorkoutDay(
-              dayNumber: d.dayNumber,
-              title: d.title,
-              focus: d.focus,
+            (d) => d.copyWith(
               exercises: d.exercises.map((e) {
                 final match = catalog
                     .where(

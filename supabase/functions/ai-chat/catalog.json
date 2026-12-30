@@ -24,7 +24,10 @@
     "compound": true,
     "type": "strength",
     "mediaStatus": "video",
-    "alternativeIds": [],
+    "alternativeIds": [
+      "dumbbell_press",
+      "standing_cable_chest_press"
+    ],
     "targetMin": 10,
     "targetMax": 12,
     "targetRir": 2
@@ -54,7 +57,10 @@
     "compound": true,
     "type": "strength",
     "mediaStatus": "video",
-    "alternativeIds": [],
+    "alternativeIds": [
+      "bench_press_barbell",
+      "standing_cable_chest_press"
+    ],
     "targetMin": 10,
     "targetMax": 12,
     "targetRir": 2
@@ -143,7 +149,10 @@
     "compound": true,
     "type": "strength",
     "mediaStatus": "video",
-    "alternativeIds": [],
+    "alternativeIds": [
+      "incline_dumbbell_press",
+      "incline_chest_machine"
+    ],
     "targetMin": 10,
     "targetMax": 12,
     "targetRir": 2
@@ -173,7 +182,10 @@
     "compound": true,
     "type": "strength",
     "mediaStatus": "video",
-    "alternativeIds": [],
+    "alternativeIds": [
+      "incline_chest_machine",
+      "incline_barbell_press"
+    ],
     "targetMin": 10,
     "targetMax": 12,
     "targetRir": 2
@@ -189,7 +201,7 @@
     "commonMistakes": "Flexionar y extender los codos como en un press.",
     "alternative": "Cruce de poleas bajo a alto.",
     "difficulty": "Intermedio",
-    "mediaUrl": null,
+    "mediaUrl": "https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/007_aperturas_inclinadas_mancuernas.mp4",
     "catalogId": "ex_007_incline_dumbbell_flyes",
     "movementPattern": "incline_push",
     "equipment": "dumbbell",
@@ -201,7 +213,7 @@
     ],
     "compound": false,
     "type": "strength",
-    "mediaStatus": "missing",
+    "mediaStatus": "video",
     "alternativeIds": [],
     "targetMin": 10,
     "targetMax": 12,
@@ -232,37 +244,10 @@
     "compound": true,
     "type": "strength",
     "mediaStatus": "video",
-    "alternativeIds": [],
-    "targetMin": 10,
-    "targetMax": 12,
-    "targetRir": 2
-  },
-  {
-    "id": "incline_chest_machine_unilateral",
-    "name": "Press inclinado unilateral en máquina",
-    "muscleGroup": "Pecho",
-    "sets": 3,
-    "repetitions": "10-12",
-    "restSeconds": 60,
-    "instructions": "Misma máquina y torso estable. Solo un brazo trabaja mientras el otro permanece relajado junto al cuerpo o sostiene una empuñadura fija. Realiza empuñadura cerca del pecho y luego extendida hacia delante-arriba.",
-    "commonMistakes": "Rotar el torso para compensar la carga.",
-    "alternative": "Press inclinado en máquina bilateral.",
-    "difficulty": "Intermedio",
-    "mediaUrl": null,
-    "catalogId": "ex_009_incline_chest_machine_unilateral",
-    "movementPattern": "incline_push",
-    "equipment": "machine",
-    "primaryMuscles": [
-      "Pecho"
+    "alternativeIds": [
+      "incline_dumbbell_press",
+      "incline_barbell_press"
     ],
-    "secondaryMuscles": [
-      "Hombros",
-      "Tríceps"
-    ],
-    "compound": true,
-    "type": "strength",
-    "mediaStatus": "missing",
-    "alternativeIds": [],
     "targetMin": 10,
     "targetMax": 12,
     "targetRir": 2
@@ -291,7 +276,10 @@
     "compound": false,
     "type": "strength",
     "mediaStatus": "video",
-    "alternativeIds": [],
+    "alternativeIds": [
+      "cable_crossover_high_to_low",
+      "dumbbell_flyes"
+    ],
     "targetMin": 10,
     "targetMax": 12,
     "targetRir": 2
@@ -336,7 +324,7 @@
     "commonMistakes": "Perder la estabilidad en los pies.",
     "alternative": "Apertura en pec deck.",
     "difficulty": "Intermedio",
-    "mediaUrl": null,
+    "mediaUrl": "https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/012_cruce_poleas_media_altura.mp4",
     "catalogId": "ex_012_cable_crossover_mid",
     "movementPattern": "horizontal_push",
     "equipment": "cable",
@@ -348,7 +336,7 @@
     ],
     "compound": false,
     "type": "strength",
-    "mediaStatus": "missing",
+    "mediaStatus": "video",
     "alternativeIds": [],
     "targetMin": 10,
     "targetMax": 12,
@@ -424,7 +412,7 @@
     "commonMistakes": "Tirar la barra por detrás de la nuca o balancearse.",
     "alternative": "Dominada asistida.",
     "difficulty": "Intermedio",
-    "mediaUrl": null,
+    "mediaUrl": "https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/jalon_pecho_agarre_ancho.mp4",
     "catalogId": "ex_015_lat_pulldown",
     "movementPattern": "vertical_pull",
     "equipment": "machine",
@@ -436,8 +424,12 @@
     ],
     "compound": true,
     "type": "strength",
-    "mediaStatus": "missing",
-    "alternativeIds": [],
+    "mediaStatus": "video",
+    "alternativeIds": [
+      "lat_pulldown_close_neutral",
+      "lat_pulldown_underhand",
+      "assisted_pull_up_overhand"
+    ],
     "targetMin": 10,
     "targetMax": 12,
     "targetRir": 2
@@ -466,7 +458,10 @@
     "compound": true,
     "type": "strength",
     "mediaStatus": "video",
-    "alternativeIds": [],
+    "alternativeIds": [
+      "lat_pulldown_underhand",
+      "assisted_pull_up_overhand"
+    ],
     "targetMin": 10,
     "targetMax": 12,
     "targetRir": 2
@@ -524,7 +519,10 @@
     "compound": true,
     "type": "strength",
     "mediaStatus": "video",
-    "alternativeIds": [],
+    "alternativeIds": [
+      "cable_row_unilateral",
+      "inverted_row_smith"
+    ],
     "targetMin": 10,
     "targetMax": 12,
     "targetRir": 2
@@ -612,7 +610,9 @@
     "compound": false,
     "type": "strength",
     "mediaStatus": "video",
-    "alternativeIds": [],
+    "alternativeIds": [
+      "reverse_pec_deck"
+    ],
     "targetMin": 10,
     "targetMax": 12,
     "targetRir": 2
@@ -642,36 +642,6 @@
     "compound": false,
     "type": "strength",
     "mediaStatus": "video",
-    "alternativeIds": [],
-    "targetMin": 10,
-    "targetMax": 12,
-    "targetRir": 2
-  },
-  {
-    "id": "reverse_cable_crossover",
-    "name": "Apertura inversa en crossover",
-    "muscleGroup": "Espalda y deltoides posteriores",
-    "sets": 3,
-    "repetitions": "10-12",
-    "restSeconds": 60,
-    "instructions": "Colócate de pie entre poleas a altura de hombros, cada mano toma la manija contraria. Brazos parten cruzados al frente y terminan abiertos en forma de T.",
-    "commonMistakes": "Extender los brazos con balanceo del cuerpo.",
-    "alternative": "Face pull.",
-    "difficulty": "Intermedio",
-    "mediaUrl": null,
-    "catalogId": "ex_023_reverse_cable_crossover",
-    "movementPattern": "horizontal_pull",
-    "equipment": "cable",
-    "primaryMuscles": [
-      "Hombros",
-      "Espalda"
-    ],
-    "secondaryMuscles": [
-      "Trapecio"
-    ],
-    "compound": false,
-    "type": "strength",
-    "mediaStatus": "missing",
     "alternativeIds": [],
     "targetMin": 10,
     "targetMax": 12,
@@ -747,7 +717,7 @@
     "commonMistakes": "Soltar el peso bruscamente.",
     "alternative": "Jalón neutro estrecho.",
     "difficulty": "Intermedio",
-    "mediaUrl": null,
+    "mediaUrl": "https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/026_dominada_asistida_neutra.mp4",
     "catalogId": "ex_026_assisted_pull_up_neutral",
     "movementPattern": "vertical_pull",
     "equipment": "machine",
@@ -759,7 +729,7 @@
     ],
     "compound": true,
     "type": "strength",
-    "mediaStatus": "missing",
+    "mediaStatus": "video",
     "alternativeIds": [],
     "targetMin": 10,
     "targetMax": 12,
@@ -806,7 +776,7 @@
     "commonMistakes": "Redondear la zona lumbar. Si hay lesión lumbar, usar remo en banco inclinado.",
     "alternative": "Remo con mancuernas en banco inclinado.",
     "difficulty": "Intermedio",
-    "mediaUrl": null,
+    "mediaUrl": "https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/028_remo_con_barra.mp4",
     "catalogId": "ex_028_barbell_row",
     "movementPattern": "hinge_pull",
     "equipment": "barbell",
@@ -819,8 +789,12 @@
     ],
     "compound": true,
     "type": "strength",
-    "mediaStatus": "missing",
-    "alternativeIds": [],
+    "mediaStatus": "video",
+    "alternativeIds": [
+      "seated_row",
+      "inverted_row_smith",
+      "cable_row_unilateral"
+    ],
     "targetMin": 10,
     "targetMax": 12,
     "targetRir": 2
@@ -849,7 +823,10 @@
     "compound": true,
     "type": "strength",
     "mediaStatus": "video",
-    "alternativeIds": [],
+    "alternativeIds": [
+      "dumbbell_shoulder_press",
+      "military_press_smith"
+    ],
     "targetMin": 10,
     "targetMax": 12,
     "targetRir": 2
@@ -907,7 +884,10 @@
     "compound": true,
     "type": "strength",
     "mediaStatus": "video",
-    "alternativeIds": [],
+    "alternativeIds": [
+      "military_press_smith",
+      "military_press"
+    ],
     "targetMin": 10,
     "targetMax": 12,
     "targetRir": 2
@@ -936,7 +916,9 @@
     "compound": false,
     "type": "strength",
     "mediaStatus": "video",
-    "alternativeIds": [],
+    "alternativeIds": [
+      "cable_lateral_raise"
+    ],
     "targetMin": 10,
     "targetMax": 12,
     "targetRir": 2
@@ -1081,7 +1063,10 @@
     "compound": false,
     "type": "strength",
     "mediaStatus": "video",
-    "alternativeIds": [],
+    "alternativeIds": [
+      "dumbbell_curl",
+      "bicep_curl_short_bar"
+    ],
     "targetMin": 10,
     "targetMax": 12,
     "targetRir": 2
@@ -1168,7 +1153,10 @@
     "compound": false,
     "type": "strength",
     "mediaStatus": "video",
-    "alternativeIds": [],
+    "alternativeIds": [
+      "low_pulley_bicep_curl",
+      "preacher_curl_machine"
+    ],
     "targetMin": 10,
     "targetMax": 12,
     "targetRir": 2
@@ -1307,7 +1295,10 @@
     "compound": false,
     "type": "strength",
     "mediaStatus": "video",
-    "alternativeIds": [],
+    "alternativeIds": [
+      "tricep_extension_machine",
+      "assisted_dip"
+    ],
     "targetMin": 10,
     "targetMax": 12,
     "targetRir": 2
@@ -1323,7 +1314,7 @@
     "commonMistakes": "Inclinarse con todo el peso sobre la barra.",
     "alternative": "Jalón de tríceps con cuerda.",
     "difficulty": "Intermedio",
-    "mediaUrl": null,
+    "mediaUrl": "https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/046_jalon_triceps_barra.mp4",
     "catalogId": "ex_046_bar_tricep_pushdown",
     "movementPattern": "elbow_extension",
     "equipment": "cable",
@@ -1333,8 +1324,11 @@
     "secondaryMuscles": [],
     "compound": false,
     "type": "strength",
-    "mediaStatus": "missing",
-    "alternativeIds": [],
+    "mediaStatus": "video",
+    "alternativeIds": [
+      "rope_tricep_pushdown",
+      "tricep_extension_machine"
+    ],
     "targetMin": 10,
     "targetMax": 12,
     "targetRir": 2
@@ -1350,7 +1344,7 @@
     "commonMistakes": "Abrir excesivamente los codos hacia los lados.",
     "alternative": "Extensión de tríceps en máquina.",
     "difficulty": "Intermedio",
-    "mediaUrl": null,
+    "mediaUrl": "https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/047_extension_triceps_sobre_cabeza_cuerda.mp4",
     "catalogId": "ex_047_overhead_cable_tricep_extension",
     "movementPattern": "elbow_extension",
     "equipment": "cable",
@@ -1360,7 +1354,7 @@
     "secondaryMuscles": [],
     "compound": false,
     "type": "strength",
-    "mediaStatus": "missing",
+    "mediaStatus": "video",
     "alternativeIds": [],
     "targetMin": 10,
     "targetMax": 12,
@@ -1421,7 +1415,11 @@
     "compound": true,
     "type": "strength",
     "mediaStatus": "video",
-    "alternativeIds": [],
+    "alternativeIds": [
+      "belt_squat",
+      "leg_press_high_feet",
+      "smith_machine_squat"
+    ],
     "targetMin": 10,
     "targetMax": 12,
     "targetRir": 2
@@ -1467,7 +1465,7 @@
     "commonMistakes": "Colapsar las rodillas hacia adentro.",
     "alternative": "Sentadilla sumo en belt squat.",
     "difficulty": "Intermedio",
-    "mediaUrl": null,
+    "mediaUrl": "https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/051_prensa_postura_amplia.mp4",
     "catalogId": "ex_051_leg_press_wide_stance",
     "movementPattern": "squat",
     "equipment": "machine",
@@ -1479,7 +1477,7 @@
     "secondaryMuscles": [],
     "compound": true,
     "type": "strength",
-    "mediaStatus": "missing",
+    "mediaStatus": "video",
     "alternativeIds": [],
     "targetMin": 10,
     "targetMax": 12,
@@ -1508,7 +1506,10 @@
     "compound": true,
     "type": "strength",
     "mediaStatus": "video",
-    "alternativeIds": [],
+    "alternativeIds": [
+      "leg_press",
+      "smith_machine_squat"
+    ],
     "targetMin": 10,
     "targetMax": 12,
     "targetRir": 2
@@ -1568,7 +1569,11 @@
     "compound": true,
     "type": "strength",
     "mediaStatus": "video",
-    "alternativeIds": [],
+    "alternativeIds": [
+      "belt_squat",
+      "leg_press",
+      "smith_machine_squat"
+    ],
     "targetMin": 10,
     "targetMax": 12,
     "targetRir": 2
@@ -1657,7 +1662,11 @@
     "compound": true,
     "type": "strength",
     "mediaStatus": "video",
-    "alternativeIds": [],
+    "alternativeIds": [
+      "belt_squat",
+      "leg_press",
+      "squat_barbell"
+    ],
     "targetMin": 10,
     "targetMax": 12,
     "targetRir": 2
@@ -1731,7 +1740,7 @@
     "commonMistakes": "Redondear la espalda lumbar. PROHIBIDO con problemas de columna.",
     "alternative": "Hip thrust en Smith o extensión de glúteos en máquina.",
     "difficulty": "Intermedio",
-    "mediaUrl": null,
+    "mediaUrl": "https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/060_peso_muerto_convencional.mp4",
     "catalogId": "ex_060_deadlift_conventional",
     "movementPattern": "hinge",
     "equipment": "barbell",
@@ -1746,7 +1755,7 @@
     ],
     "compound": true,
     "type": "strength",
-    "mediaStatus": "missing",
+    "mediaStatus": "video",
     "alternativeIds": [],
     "targetMin": 10,
     "targetMax": 12,
@@ -1777,7 +1786,11 @@
     "compound": true,
     "type": "strength",
     "mediaStatus": "video",
-    "alternativeIds": [],
+    "alternativeIds": [
+      "dumbbell_rdl",
+      "hip_thrust_smith",
+      "cable_pull_through"
+    ],
     "targetMin": 10,
     "targetMax": 12,
     "targetRir": 2
@@ -1867,7 +1880,10 @@
     "compound": true,
     "type": "strength",
     "mediaStatus": "video",
-    "alternativeIds": [],
+    "alternativeIds": [
+      "glute_bridge_smith",
+      "glute_extension_machine"
+    ],
     "targetMin": 10,
     "targetMax": 12,
     "targetRir": 2
@@ -2057,7 +2073,9 @@
     "compound": false,
     "type": "strength",
     "mediaStatus": "video",
-    "alternativeIds": [],
+    "alternativeIds": [
+      "leg_extension_unilateral"
+    ],
     "targetMin": 10,
     "targetMax": 12,
     "targetRir": 2
@@ -2165,7 +2183,9 @@
     "compound": false,
     "type": "strength",
     "mediaStatus": "video",
-    "alternativeIds": [],
+    "alternativeIds": [
+      "kneeling_cable_crunch"
+    ],
     "targetMin": 10,
     "targetMax": 12,
     "targetRir": 2
@@ -2208,7 +2228,7 @@
     "commonMistakes": "Dejar que el cable gire el torso o los hombros.",
     "alternative": "Planchas abdominales.",
     "difficulty": "Intermedio",
-    "mediaUrl": null,
+    "mediaUrl": "https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/077_press_pallof.mp4",
     "catalogId": "ex_077_pallof_press",
     "movementPattern": "anti_rotation",
     "equipment": "cable",
@@ -2219,37 +2239,7 @@
     "secondaryMuscles": [],
     "compound": false,
     "type": "strength",
-    "mediaStatus": "missing",
-    "alternativeIds": [],
-    "targetMin": 10,
-    "targetMax": 12,
-    "targetRir": 2
-  },
-  {
-    "id": "cable_woodchop",
-    "name": "Woodchop alto a bajo",
-    "muscleGroup": "Pantorrillas, abdomen y zona lumbar",
-    "sets": 3,
-    "repetitions": "10-12",
-    "restSeconds": 60,
-    "instructions": "Colócate de lado a la polea alta. Manos parten arriba junto al hombro cercano al cable y terminan diagonalmente frente a la cadera opuesta, con rotación controlada de torso y cadera.",
-    "commonMistakes": "Tirar solo con los brazos sin rotar con el core.",
-    "alternative": "Press Pallof.",
-    "difficulty": "Intermedio",
-    "mediaUrl": null,
-    "catalogId": "ex_078_cable_woodchop",
-    "movementPattern": "core_rotation",
-    "equipment": "cable",
-    "primaryMuscles": [
-      "Core",
-      "Oblicuos"
-    ],
-    "secondaryMuscles": [
-      "Hombros"
-    ],
-    "compound": false,
-    "type": "strength",
-    "mediaStatus": "missing",
+    "mediaStatus": "video",
     "alternativeIds": [],
     "targetMin": 10,
     "targetMax": 12,
@@ -2338,7 +2328,10 @@
     "compound": false,
     "type": "cardio",
     "mediaStatus": "video",
-    "alternativeIds": [],
+    "alternativeIds": [
+      "elliptical_trainer",
+      "spinning_bike"
+    ],
     "targetMin": 12,
     "targetMax": 12,
     "targetRir": 2
@@ -2367,7 +2360,11 @@
     "compound": false,
     "type": "cardio",
     "mediaStatus": "video",
-    "alternativeIds": [],
+    "alternativeIds": [
+      "treadmill_walk",
+      "elliptical_trainer",
+      "spinning_bike"
+    ],
     "targetMin": 15,
     "targetMax": 20,
     "targetRir": 2
@@ -2471,7 +2468,7 @@
     "commonMistakes": "Dejar caer el torso hacia delante.",
     "alternative": "Escaladora o elíptica.",
     "difficulty": "Intermedio",
-    "mediaUrl": null,
+    "mediaUrl": "https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/086_equipo_hibrido_escaladora_eliptica.mp4",
     "catalogId": "ex_086_hybrid_climber_elliptical",
     "movementPattern": "cardio",
     "equipment": "machine",
@@ -2483,7 +2480,7 @@
     ],
     "compound": false,
     "type": "cardio",
-    "mediaStatus": "missing",
+    "mediaStatus": "video",
     "alternativeIds": [],
     "targetMin": 15,
     "targetMax": 20,
@@ -2500,7 +2497,7 @@
     "commonMistakes": "Despegar los talones durante la bajada.",
     "alternative": "Extensión de cuádriceps.",
     "difficulty": "Intermedio",
-    "mediaUrl": null,
+    "mediaUrl": "https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/087_prensa_inclinada_pies_bajos.mp4",
     "catalogId": "ex_087_leg_press_low_feet",
     "movementPattern": "squat",
     "equipment": "machine",
@@ -2512,7 +2509,7 @@
     ],
     "compound": true,
     "type": "strength",
-    "mediaStatus": "missing",
+    "mediaStatus": "video",
     "alternativeIds": [],
     "targetMin": 10,
     "targetMax": 12,
@@ -2556,7 +2553,7 @@
     "commonMistakes": "Despegar el hombro de la posición fijada.",
     "alternative": "Jalón unilateral en polea.",
     "difficulty": "Intermedio",
-    "mediaUrl": null,
+    "mediaUrl": "https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/089_extension_unilateral_triceps_maquina.mp4",
     "catalogId": "ex_089_unilateral_tricep_extension_machine",
     "movementPattern": "elbow_extension",
     "equipment": "machine",
@@ -2566,7 +2563,7 @@
     "secondaryMuscles": [],
     "compound": false,
     "type": "strength",
-    "mediaStatus": "missing",
+    "mediaStatus": "video",
     "alternativeIds": [],
     "targetMin": 10,
     "targetMax": 12,
@@ -2583,7 +2580,7 @@
     "commonMistakes": "Perder el equilibrio; apoyar peso en el talón delantero.",
     "alternative": "Sentadilla búlgara en Smith.",
     "difficulty": "Intermedio",
-    "mediaUrl": null,
+    "mediaUrl": "https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/090_split_squat_barra.mp4",
     "catalogId": "ex_090_barbell_split_squat",
     "movementPattern": "lunge",
     "equipment": "barbell",
@@ -2594,7 +2591,7 @@
     "secondaryMuscles": [],
     "compound": true,
     "type": "strength",
-    "mediaStatus": "missing",
+    "mediaStatus": "video",
     "alternativeIds": [],
     "targetMin": 10,
     "targetMax": 12,
@@ -2611,7 +2608,7 @@
     "commonMistakes": "Tirar los hombros hacia atrás con hiperextensión lumbar.",
     "alternative": "Remo con mancuernas apoyado en banco.",
     "difficulty": "Intermedio",
-    "mediaUrl": null,
+    "mediaUrl": "https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/091_rack_pull.mp4",
     "catalogId": "ex_091_rack_pull",
     "movementPattern": "hinge",
     "equipment": "barbell",
@@ -2625,36 +2622,7 @@
     ],
     "compound": true,
     "type": "strength",
-    "mediaStatus": "missing",
-    "alternativeIds": [],
-    "targetMin": 10,
-    "targetMax": 12,
-    "targetRir": 2
-  },
-  {
-    "id": "good_mornings_barbell",
-    "name": "Buenos días con barra",
-    "muscleGroup": "Variantes adicionales compatibles",
-    "sets": 3,
-    "repetitions": "10-12",
-    "restSeconds": 60,
-    "instructions": "Barra ligera sobre trapecios, pies a anchura de caderas y rodillas suaves. Posición inicial erguida; final con bisagra de cadera y torso inclinado manteniendo columna neutra y barra estable.",
-    "commonMistakes": "Redondear la espalda o cargar demasiado peso. Contraindicado en lumbalgia.",
-    "alternative": "Hiperextensión a 45 grados.",
-    "difficulty": "Intermedio",
-    "mediaUrl": null,
-    "catalogId": "ex_092_good_mornings_barbell",
-    "movementPattern": "hinge",
-    "equipment": "barbell",
-    "primaryMuscles": [
-      "Isquiotibiales",
-      "Zona lumbar",
-      "Glúteos"
-    ],
-    "secondaryMuscles": [],
-    "compound": true,
-    "type": "strength",
-    "mediaStatus": "missing",
+    "mediaStatus": "video",
     "alternativeIds": [],
     "targetMin": 10,
     "targetMax": 12,
@@ -2690,64 +2658,6 @@
     "targetRir": 2
   },
   {
-    "id": "hyperextension_isometric_hold",
-    "name": "Isométrico de tronco en banco de hiperextensión",
-    "muscleGroup": "Variantes adicionales compatibles",
-    "sets": 3,
-    "repetitions": "10-12",
-    "restSeconds": 60,
-    "instructions": "Colócate correctamente en el banco de hiperextensión. Mantén el cuerpo alineado desde la cabeza hasta los talones, los brazos cruzados sobre el pecho y la columna neutra. Conserva esta posición de manera estática sin flexionar ni hiperextender la espalda.",
-    "commonMistakes": "Aguantar el aire; respira de forma continua durante la retención.",
-    "alternative": "Planchas abdominales.",
-    "difficulty": "Intermedio",
-    "mediaUrl": null,
-    "catalogId": "ex_094_hyperextension_isometric_hold",
-    "movementPattern": "core",
-    "equipment": "bodyweight",
-    "primaryMuscles": [
-      "Core",
-      "Zona lumbar"
-    ],
-    "secondaryMuscles": [
-      "Glúteos"
-    ],
-    "compound": false,
-    "type": "strength",
-    "mediaStatus": "missing",
-    "alternativeIds": [],
-    "targetMin": 10,
-    "targetMax": 12,
-    "targetRir": 2
-  },
-  {
-    "id": "assisted_scapular_depression",
-    "name": "Descenso escapular asistido",
-    "muscleGroup": "Variantes adicionales compatibles",
-    "sets": 3,
-    "repetitions": "10-12",
-    "restSeconds": 60,
-    "instructions": "Coloca las rodillas sobre plataforma y brazos completamente extendidos sujetando manijas. Primera fase con hombros elevados de forma controlada; segunda fase con escápulas descendidas y pecho ligeramente elevado, sin flexionar codos.",
-    "commonMistakes": "Flexionar los codos; el movimiento debe ser únicamente escapular.",
-    "alternative": "Jalón al pecho.",
-    "difficulty": "Intermedio",
-    "mediaUrl": null,
-    "catalogId": "ex_095_assisted_scapular_depression",
-    "movementPattern": "vertical_pull",
-    "equipment": "machine",
-    "primaryMuscles": [
-      "Espalda",
-      "Escápulas"
-    ],
-    "secondaryMuscles": [],
-    "compound": false,
-    "type": "strength",
-    "mediaStatus": "missing",
-    "alternativeIds": [],
-    "targetMin": 10,
-    "targetMax": 12,
-    "targetRir": 2
-  },
-  {
     "id": "close_grip_incline_bench_press",
     "name": "Press inclinado con agarre cerrado",
     "muscleGroup": "Variantes adicionales compatibles",
@@ -2758,7 +2668,7 @@
     "commonMistakes": "Abrir los codos lateralmente hacia fuera.",
     "alternative": "Press de banca con agarre cerrado.",
     "difficulty": "Intermedio",
-    "mediaUrl": null,
+    "mediaUrl": "https://iqlxotcjmvixnisetpiy.supabase.co/storage/v1/object/public/exercise-videos/096_press_inclinado_agarre_cerrado.mp4",
     "catalogId": "ex_096_close_grip_incline_bench_press",
     "movementPattern": "incline_push",
     "equipment": "barbell",
@@ -2771,7 +2681,7 @@
     ],
     "compound": true,
     "type": "strength",
-    "mediaStatus": "missing",
+    "mediaStatus": "video",
     "alternativeIds": [],
     "targetMin": 10,
     "targetMax": 12,

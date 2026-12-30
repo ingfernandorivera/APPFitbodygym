@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/config/supabase_config.dart';
+import '../../assessment/data/training_profile_store.dart';
+import '../../assessment/models/training_profile.dart';
 import '../data/exercise_catalog_repository.dart';
 import '../data/exercise_catalog.dart';
+import '../data/routine_profile.dart';
+import '../data/training_rules.dart';
 import '../models/workout_plan.dart';
 import '../widgets/exercise_video_player.dart';
 
@@ -12,8 +16,9 @@ bool get canChooseAlternatives =>
 
 Future<WorkoutExercise?> chooseSessionAlternative(
   BuildContext context,
-  WorkoutExercise exercise,
-) => _open(context, exercise, false);
+  WorkoutExercise exercise, {
+  String? storageUserId,
+}) => _open(context, exercise, false, storageUserId: storageUserId);
 
 Future<void> editSessionAlternatives(
   BuildContext context,
@@ -25,8 +30,9 @@ Future<void> editSessionAlternatives(
 Future<WorkoutExercise?> _open(
   BuildContext context,
   WorkoutExercise exercise,
-  bool edit,
-) async {
+  bool edit, {
+  String? storageUserId,
+}) async {
   final original =
       ExerciseCatalog.exercises
           .where(
@@ -44,6 +50,16 @@ Future<WorkoutExercise?> _open(
     exercise.stableId,
   }.toList();
   Future<List<(WorkoutExercise, bool)>> load() async {
+    TrainingProfile? profile;
+    if (!edit && storageUserId != null && storageUserId.isNotEmpty) {
+      try {
+        profile = await routineProfile(
+          TrainingProfileStore(storageUserId: storageUserId),
+        );
+      } catch (_) {
+        profile = null;
+      }
+    }
     final db = Supabase.instance.client;
     final rows = await db
         .from('trainer_exercise_alternatives')
@@ -55,6 +71,12 @@ Future<WorkoutExercise?> _open(
       for (final e in catalog)
         if (!sourceIds.contains(e.stableId) &&
             !sourceIds.contains(e.id) &&
+            !ExerciseCatalog.isExcluded(
+              id: e.id,
+              catalogId: e.stableId,
+              name: e.name,
+            ) &&
+            (edit || profile == null || allowedExercise(e, profile)) &&
             (edit ||
                 (approved.contains(e.stableId) || approved.contains(e.id))) &&
             e.mediaStatus == 'video' &&
