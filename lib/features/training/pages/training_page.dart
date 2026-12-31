@@ -128,7 +128,7 @@ class _TrainingPageState extends State<TrainingPage> {
       if (profile == null) return null;
       final report = const WorkoutQualityValidator(ExerciseCatalog.exercises)
           .evaluate(plan, profile: profile);
-      if (report.issues.any((i) => const {'limitation','unknown_id','excluded','days','metadata'}.contains(i.code))) {
+      if (report.issues.any((i) => const {'limitation','unknown_id','excluded','days','frequency','metadata'}.contains(i.code))) {
         return 'Tu rutina guardada ya no coincide con tu evaluación. En Chat IA, elegí «Crear mi rutina» para revisar una propuesta antes de aplicarla.';
       }
       if (report.issues.any((i) => const {'redundancy','distribution','recovery'}.contains(i.code))) {
@@ -1134,7 +1134,11 @@ class _TrainingPageState extends State<TrainingPage> {
                               ),
                             ] else ...[
                               Text(
-                                'Bloque ${plan.block} · ${progression.summary}',
+                                data?.notice != null &&
+                                        !progression.needsProfessionalReview &&
+                                        !progression.needsDeload
+                                    ? 'Bloque ${plan.block} · Revisá el aviso de tu rutina.'
+                                    : 'Bloque ${plan.block} · ${progression.summary}',
                                 style: const TextStyle(
                                   color: AppColors.textMuted,
                                   fontSize: 12,

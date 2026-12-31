@@ -124,6 +124,9 @@ void main() {
         final q = p.copyWith(preferences: pref);
         final generated = DemoWorkoutGenerator(clock: () => now).generate(q);
         expect(generated.days, hasLength(4));
+        expect(generated.name, SplitPlanner.partialUpperName);
+        expect(generated.changeReason, contains('Tren superior'));
+        expect(generated.recoveryNotes, isNot(contains('tirón/pierna')));
         final all = generated.days.expand((d) => d.exercises).toList();
         expect(
           quality.evaluate(generated, profile: q, expectedDays: 4).issues,

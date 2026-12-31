@@ -361,6 +361,10 @@ class SplitPlanner {
   static String redundancyFamily(WorkoutExercise e) =>
       _redundancyFamilies[e.id] ?? _redundancyFamilies[e.stableId] ?? e.id;
 
+  static const partialUpperName = 'Rutina parcial de tren superior';
+  static const partialUpperRecovery =
+      'Respetá la recuperación entre sesiones de los mismos músculos. Revisá con el entrenador cómo incorporar el tren inferior.';
+
   static bool isChestPress(WorkoutExercise e) =>
       const {MovementSlot.chestHorizontalCompound, MovementSlot.chestInclineCompound}.contains(classifySlot(e));
 
@@ -378,7 +382,7 @@ class SplitPlanner {
       missing.add('tren superior');
     }
     if (missing.isEmpty) return null;
-    return 'Cobertura parcial. Quedan fuera ${missing.join(', ')}. Revisá estas zonas con tu entrenador antes de ampliar el plan.';
+    return 'Cobertura parcial. Consultá con tu entrenador cómo incorporar ${missing.join(' y ')}.';
   }
 
   /// Nivel de demanda neuromuscular y fatiga sistémica.
@@ -1346,7 +1350,7 @@ class SplitPlanner {
     }
 
     final plan = WorkoutPlan(
-      name: upperOnly ? 'Rutina parcial de tren superior' : 'Rutina personalizada inicial',
+      name: upperOnly ? partialUpperName : 'Rutina personalizada inicial',
       goal: profile.goal,
       createdAt: now,
       startDate: now,
@@ -1354,12 +1358,16 @@ class SplitPlanner {
       plannedMinutes: profile.minutesPerSession,
       source: 'rules',
       isDemo: false,
-      changeReason: personalization.buildChangeReason(splitType),
-      recoveryNotes: PrescriptionEngine.weeklyRecoveryNotes(
-        splitType: splitType,
-        profile: profile,
-        personalization: personalization,
-      ),
+      changeReason: upperOnly
+          ? 'Tren superior adaptado a tu evaluación · ${days.length} ${days.length == 1 ? "día" : "días"}'
+          : personalization.buildChangeReason(splitType),
+      recoveryNotes: upperOnly
+          ? partialUpperRecovery
+          : PrescriptionEngine.weeklyRecoveryNotes(
+              splitType: splitType,
+              profile: profile,
+              personalization: personalization,
+            ),
     );
     final report = WorkoutQualityValidator(catalog).evaluate(
       plan, profile: profile, expectedDays: profile.daysPerWeek,

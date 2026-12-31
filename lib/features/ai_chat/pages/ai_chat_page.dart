@@ -676,6 +676,9 @@ class _AiChatPageState extends State<AiChatPage> {
   Widget proposalCard(_ChatMessage message) {
     final action = message.response!.action;
     final plan = action.plan!;
+    // Las vistas previas guardadas antes del ajuste aún pueden traer el
+    // nombre y la recuperación de la división original.
+    final partialUpper = plan.name == SplitPlanner.partialUpperName;
     final colors = Theme.of(context).colorScheme;
 
     return Column(
@@ -740,7 +743,7 @@ class _AiChatPageState extends State<AiChatPage> {
                 '${plan.days.length} días de entrenamiento · hasta ${plan.plannedMinutes} min por sesión',
                 style: TextStyle(color: colors.onSurfaceVariant, fontSize: 13),
               ),
-              if (plan.changeReason.isNotEmpty) ...[
+              if (!partialUpper && plan.changeReason.isNotEmpty) ...[
                 const SizedBox(height: 4),
                 Text(
                   plan.changeReason,
@@ -786,7 +789,7 @@ class _AiChatPageState extends State<AiChatPage> {
               if (plan.recoveryNotes.isNotEmpty) ...[
                 const SizedBox(height: 2),
                 Text(
-                  plan.recoveryNotes,
+                  partialUpper ? SplitPlanner.partialUpperRecovery : plan.recoveryNotes,
                   style: TextStyle(
                     fontSize: 11.5,
                     fontStyle: FontStyle.italic,
