@@ -154,7 +154,8 @@ class RoutineChatModifier {
   static bool _hasPlanExercises(WorkoutPlan? plan) =>
       plan != null && plan.days.any((d) => d.exercises.isNotEmpty);
 
-  static int? _extractDays(String normText) {
+  static int? requestedDays(String text) {
+    final normText = normalized(text);
     final digitMatch = RegExp(r'\b([1-7])\s*dias?\b').firstMatch(normText);
     if (digitMatch != null) return int.tryParse(digitMatch.group(1)!);
     final wordMatch = RegExp(
@@ -170,7 +171,7 @@ class RoutineChatModifier {
     ).firstMatch(normText);
     if (minMatch != null) {
       final value = int.tryParse(minMatch.group(1)!);
-      if (value != null && value >= 10 && value <= 240) return value;
+      if (value != null && value >= 0 && value <= 240) return value;
     }
     if (normText.contains('media hora')) return 30;
     if (normText.contains('una hora')) return 60;
@@ -329,12 +330,12 @@ class RoutineChatModifier {
       r'\b(aplicar|aplicala|aplicalo|guarda|guardar)\s+(?:para\s+)?esta\s+semana\b',
     ).hasMatch(norm);
     if (applyWeek) {
-      var days = _extractDays(norm);
+      var days = requestedDays(norm);
       if (days == null) {
         for (final prev in previousUserTexts.reversed) {
           final prevNorm = normalized(prev);
           if (prevNorm.contains('esta semana')) {
-            days = _extractDays(prevNorm);
+            days = requestedDays(prevNorm);
             if (days != null) break;
           }
         }
@@ -349,7 +350,7 @@ class RoutineChatModifier {
     final thisWeekRef = RegExp(
       r'\b(esta semana|por esta semana|solo esta semana|unicamente esta semana)\b',
     ).hasMatch(norm);
-    final days = _extractDays(norm);
+    final days = requestedDays(norm);
     if (thisWeekRef && days != null) {
       return ChatModificationIntent(
         kind: ChatIntentKind.temporaryWeekDays,
@@ -537,9 +538,51 @@ class RoutineChatModifier {
     required WorkoutPlan activePlan,
     required int availableMinutes,
     required List<WorkoutSession> history,
+    required TrainingProfile profile,
   }) {
-    final targetMinutes = availableMinutes.clamp(15, 120);
-    final sourceDay = _pendingDayForToday(activePlan, history);
+    final targetMinutes = availableMinutes < profile.minutesPerSession
+        ? availableMinutes
+        : profile.minutesPerSession;
+    if (targetMinutes < 15) {
+      return const AiChatResponse(
+        reply:
+            'La versión exprés requiere al menos 15 minutos. Tu rutina sigue igual.',
+        action: AiWorkoutAction(type: AiActionType.answer),
+      );
+    }
+    final pending = _pendingDayForToday(activePlan, history);
+    final compatible = <WorkoutExercise>[];
+    for (final item in pending.exercises) {
+      final canonical = catalog
+          .where((e) => e.stableId == item.stableId && e.id == item.id)
+          .firstOrNull;
+      if (canonical != null && allowedExercise(canonical, profile)) {
+        compatible.add(
+          canonical.copyWith(
+            sets: item.sets,
+            targetMin: item.minReps,
+            targetMax: item.maxReps,
+            restSeconds: item.restSeconds,
+            targetRir: item.targetRir,
+          ),
+        );
+      }
+    }
+    if (compatible.isEmpty ||
+        (compatible.length < pending.exercises.length &&
+            compatible.every((e) => e.type == 'cardio'))) {
+      return const AiChatResponse(
+        reply:
+            'La sesión pendiente ya no es compatible con tu evaluación. Revisá tus limitaciones con el entrenador antes de continuar. Tu rutina sigue igual.',
+        action: AiWorkoutAction(type: AiActionType.answer),
+      );
+    }
+    final sourceDay = pending.copyWith(
+      exercises: compatible,
+      title: compatible.length == pending.exercises.length
+          ? pending.title
+          : 'Sesión adaptada',
+    );
     final estimator = const WorkoutDurationEstimator();
     final warmupMinutes = targetMinutes <= 25 ? 3 : 4;
 
@@ -611,6 +654,13 @@ class RoutineChatModifier {
     }
 
     final expressDay = buildDay();
+    if (estimator.minutes(expressDay) > targetMinutes) {
+      return const AiChatResponse(
+        reply:
+            'La sesión pendiente no cabe en el tiempo disponible. Tu rutina sigue igual.',
+        action: AiWorkoutAction(type: AiActionType.answer),
+      );
+    }
     final lines = expressDay.exercises
         .map(
           (e) => e.type == 'cardio'
@@ -741,6 +791,7 @@ class RoutineChatModifier {
     required Set<String> excludeIds,
     required Map<String, Set<String>> trainerAlternatives,
     bool preferDifferentEquipment = false,
+    bool trainerOnly = false,
   }) {
     final seen = <String>{target.id, target.stableId, ...excludeIds};
     final result = <WorkoutExercise>[];
@@ -766,6 +817,8 @@ class RoutineChatModifier {
       profile: profile,
       catalog: catalog,
       trainerApprovedByExercise: trainerAlternatives,
+      trainerOnly: trainerOnly,
+      requireVideo: trainerOnly,
     );
     for (final e in authorized) {
       if (!preferDifferentEquipment || e.equipment != target.equipment) {
@@ -777,6 +830,8 @@ class RoutineChatModifier {
         tryAdd(e);
       }
     }
+
+    if (trainerOnly) return result;
 
     // 2. Mismo patrón de movimiento y músculos primarios
     final targetMuscles = SplitPlanner.primaryMuscleKeys(target);
@@ -855,6 +910,13 @@ class RoutineChatModifier {
     required List<WorkoutSession> history,
     Map<String, Set<String>> trainerAlternatives = const {},
   }) {
+    if (profile == null) {
+      return const AiChatResponse(
+        reply:
+            'Completá tu evaluación para consultar alternativas compatibles.',
+        action: AiWorkoutAction(type: AiActionType.answer),
+      );
+    }
     final pendingDay = activePlan == null
         ? null
         : _pendingDayForToday(activePlan, history);
@@ -890,12 +952,13 @@ class RoutineChatModifier {
         excludeIds: excludeIds,
         trainerAlternatives: trainerAlternatives,
         preferDifferentEquipment: true,
+        trainerOnly: true,
       ).take(3).toList();
 
       if (alts.isEmpty) {
         return AiChatResponse(
           reply:
-              'Para ${target.name} no encontré una alternativa compatible con tu equipo y limitaciones actuales. Probá usar «Ver alternativa» dentro de tu sesión o consultá con el entrenador.',
+              'Alternativa temporal solo para hoy · ${target.name}\nNo pude confirmar una opción compatible aprobada por tu entrenador. Consultale antes de cambiar el ejercicio.',
           action: const AiWorkoutAction(type: AiActionType.answer),
         );
       }
@@ -934,9 +997,15 @@ class RoutineChatModifier {
           excludeIds: excludeIds,
           trainerAlternatives: trainerAlternatives,
           preferDifferentEquipment: true,
+          trainerOnly: true,
         ).firstOrNull;
-        lines.add(
-          alt != null ? '• ${ex.name} → ${alt.name}' : '• ${ex.name}',
+        if (alt != null) lines.add('• ${ex.name} → ${alt.name}');
+      }
+      if (lines.isEmpty) {
+        return const AiChatResponse(
+          reply:
+              '¿Cuál máquina está ocupada? Decime el ejercicio para revisar las alternativas aprobadas por el entrenador.',
+          action: AiWorkoutAction(type: AiActionType.requestMoreInformation),
         );
       }
       return AiChatResponse(

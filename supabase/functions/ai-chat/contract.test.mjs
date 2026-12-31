@@ -18,7 +18,7 @@ export async function runContractTests(
   const temp = await mkdtemp(join(tmpdir(), 'fitbody-contract-'));
   const source = await readFile(join(base, 'contract.ts'), 'utf8');
   await writeFile(join(temp, 'contract.mjs'), stripTypeScriptTypes(source));
-  const { sanitizeResponse, isPainReport } = await import(
+  const { sanitizeResponse, isPainReport, isExerciseAllowed } = await import(
     pathToFileURL(join(temp, 'contract.mjs')).href
   );
   const catalog = JSON.parse(
@@ -105,6 +105,35 @@ export async function runContractTests(
     invalid.payload.plan.days[0].exercises[0][field] = value;
     testAssert(check(invalid).type, 'answer');
   }
+  // Las mismas opciones que envía la evaluación de Flutter.
+  const available = (profile) => catalog.filter(e => isExerciseAllowed(e, profile)).map(e => e.id);
+  const profile = { daysPerWeek: 3, minutesPerSession: 45, equipment: 'Gimnasio completo' };
+  const unrestricted = available(profile);
+  for (const limitations of ['Sin molestias', 'Sin dolor', 'No tengo lesiones', 'No tengo dolor.']) {
+    testAssert(available({...profile, limitations}).join(), unrestricted.join(), limitations);
+  }
+  const wrist = available({...profile, limitations:'Muñeca'});
+  testAssert(wrist.length > 0, true);
+  testAssert(wrist.join(), available({...profile, limitations:'Muneca'}).join());
+  testAssert(available({...profile, limitations:'Sin molestias, Rodilla'}).join(), available({...profile, limitations:'Rodilla'}).join());
+  testAssert(available({...profile, limitations:'Evitar saltos'}).includes('treadmill_run'), false);
+  testAssert(available({...profile, limitations:'Evitar saltos'}).length > 0, true);
+  testAssert(available({...profile, limitations:'Cuello'}).length, 0);
+  testAssert(isPainReport('No me duele nada'), false);
+  testAssert(isPainReport('Ya no me duele el hombro'), false);
+  testAssert(isPainReport('No me duele nada, pero me molesta el hombro'), true);
+  testAssert(isPainReport('No me duele mucho la rodilla'), true);
+  const home = available({...profile, trainingLocation:'Casa', equipment:'Sin equipo'});
+  for (const id of ['parallel_dips','pull_ups','hyperextension_45','hyperextension_hip_extension','elevated_push_ups']) {
+    testAssert(home.includes(id), false, id);
+  }
+  testAssert(home.includes('glute_bridge'), true);
+  testAssert(available({...profile, preferences:'no quiero hacer sentadillas'}).includes('squat_barbell'), false);
+  testAssert(available({...profile, preferences:'sin press militar'}).includes('military_press_smith'), false);
+  for (const message of ['Quiero una rutina de 3 días','Quiero una rutina de tres días']) {
+    testAssert(sanitizeResponse(JSON.stringify(action),catalog,null,profile,message).type, 'answer');
+  }
+  testAssert(sanitizeResponse(JSON.stringify(action),catalog,null,profile,'Quiero una rutina de un día').type, 'propose_workout');
   const duplicate = structuredClone(action);
   duplicate.payload.plan.days[0].exercises.push(
     duplicate.payload.plan.days[0].exercises[0],

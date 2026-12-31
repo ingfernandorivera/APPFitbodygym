@@ -14,6 +14,7 @@ import '../../training/data/trainer_alternatives.dart';
 import '../../training/data/training_rules.dart';
 import '../../training/data/workout_history_store.dart';
 import '../../training/data/workout_plan_store.dart';
+import '../../training/data/workout_quality_validator.dart';
 import '../../training/models/workout_plan.dart';
 import '../../training/models/workout_session.dart';
 import '../data/ai_chat_service.dart';
@@ -55,8 +56,10 @@ class UserProfileContext {
   String get gender => trainingProfile?.gender ?? 'Sin indicar';
 
   String get goal {
+    if (trainingProfile?.goal.trim().isNotEmpty == true) {
+      return trainingProfile!.goal;
+    }
     if (appProfile?.goal.isNotEmpty == true) return appProfile!.goal;
-    if (trainingProfile?.goal.isNotEmpty == true) return trainingProfile!.goal;
     return 'Salud y acondicionamiento';
   }
 
@@ -121,15 +124,18 @@ class _ChatMessage {
     this.response,
     this.status = 'pending',
     this.allowSingleMuscle = false,
+    this.expectedDays,
   });
   final AiChatResponse? response;
   String status;
   final bool allowSingleMuscle;
+  final int? expectedDays;
   Map<String, dynamic> toJson() => {
     'text': text,
     'fromUser': fromUser,
     'status': status,
     if (allowSingleMuscle) 'allowSingleMuscle': true,
+    if (expectedDays != null) 'expectedDays': expectedDays,
     if (response != null) 'response': response!.toJson(),
   };
 
@@ -191,6 +197,13 @@ class _AiChatPageState extends State<AiChatPage> {
             text,
             fromUser: fromUser,
             status: status,
+            expectedDays:
+                m['expectedDays'] as int? ??
+                (response?.action.isProposal == true &&
+                        restored.isNotEmpty &&
+                        restored.last.fromUser
+                    ? RoutineChatModifier.requestedDays(restored.last.text)
+                    : null),
             response: response,
             allowSingleMuscle: allowSingleMuscle,
           ),
@@ -238,6 +251,7 @@ class _AiChatPageState extends State<AiChatPage> {
               confirmed: true,
               store: planStore,
               profile: profile,
+              expectedDays: message.expectedDays,
               allowSingleMuscle: message.allowSingleMuscle,
             );
         if (!mounted) return;
@@ -348,7 +362,13 @@ class _AiChatPageState extends State<AiChatPage> {
       }
       if (mounted) {
         setState(
-          () => messages.add(_ChatMessage(response.reply, response: response)),
+          () => messages.add(
+            _ChatMessage(
+              response.reply,
+              response: response,
+              expectedDays: profile.daysPerWeek,
+            ),
+          ),
         );
       }
       await persist();
@@ -361,25 +381,6 @@ class _AiChatPageState extends State<AiChatPage> {
     } finally {
       if (mounted) setState(() => working = false);
     }
-  }
-
-  int? _extractRequestedDays(String text) {
-    final lower = text.toLowerCase();
-    final match = RegExp(r'(\d+)\s*d[ií]as?').firstMatch(lower);
-    if (match != null) {
-      final n = int.tryParse(match.group(1)!);
-      if (n != null && n >= 1 && n <= 7) return n;
-    }
-    if (lower.contains('un dia') || lower.contains('un día')) return 1;
-    if (lower.contains('dos dias') || lower.contains('dos días')) return 2;
-    if (lower.contains('tres dias') || lower.contains('tres días')) return 3;
-    if (lower.contains('cuatro dias') || lower.contains('cuatro días')) {
-      return 4;
-    }
-    if (lower.contains('cinco dias') || lower.contains('cinco días')) return 5;
-    if (lower.contains('seis dias') || lower.contains('seis días')) return 6;
-    if (lower.contains('siete dias') || lower.contains('siete días')) return 7;
-    return null;
   }
 
   WorkoutExercise? _matchExercise(
@@ -610,9 +611,9 @@ class _AiChatPageState extends State<AiChatPage> {
       final profile = await routineProfile(profileStore);
       if (profile == null ||
           versions.length < 2 ||
-          WorkoutPlanValidator(
+          !WorkoutQualityValidator(
             ExerciseCatalog.exercises,
-          ).validate(versions[1], profile: profile).isNotEmpty) {
+          ).evaluate(versions[1], profile: profile).isValid) {
         throw StateError('Revisá la evaluación');
       }
       final saved = await planStore.save(
@@ -790,11 +791,13 @@ class _AiChatPageState extends State<AiChatPage> {
                       children: [
                         Icon(Icons.check_circle, color: Colors.green, size: 18),
                         SizedBox(width: 4),
-                        Text(
-                          'Rutina aplicada en Entrenar',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: Colors.green,
+                        Flexible(
+                          child: Text(
+                            'Rutina aplicada en Entrenar',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: Colors.green,
+                            ),
                           ),
                         ),
                       ],
@@ -1489,6 +1492,13 @@ class _AiChatPageState extends State<AiChatPage> {
 
       if (intent.kind == ChatIntentKind.temporaryTodayTime &&
           intent.requestedMinutes != null) {
+        if (training == null) {
+          addMessage(
+            'Completá tu evaluación antes de pedir una sesión exprés.',
+          );
+          await persist();
+          return;
+        }
         if (activeWorkout == null ||
             !activeWorkout.days.any((d) => d.exercises.isNotEmpty)) {
           addMessage(
@@ -1501,6 +1511,7 @@ class _AiChatPageState extends State<AiChatPage> {
           modifier.buildTodayExpressPlan(
             activePlan: activeWorkout,
             availableMinutes: intent.requestedMinutes!,
+            profile: training,
             history: workoutHistory,
           ),
         );
@@ -1607,6 +1618,7 @@ class _AiChatPageState extends State<AiChatPage> {
 
       final isChangeRequest = _isRoutineChangeRequest(text);
       final singleMuscleExclusive = _isExclusiveSingleMuscleRequest(text);
+      final requestedDays = RoutineChatModifier.requestedDays(text);
       final focusMuscles = _extractRequestedFocus(text, previousUserTexts);
 
       final history = messages
@@ -1677,7 +1689,7 @@ class _AiChatPageState extends State<AiChatPage> {
           userContext: userContext,
           currentPlan: activeWorkout,
           focusMuscles: focusMuscles,
-          requestedDays: _extractRequestedDays(text),
+          requestedDays: requestedDays,
           customReply: reply.reply,
           singleMuscleExclusive: singleMuscleExclusive,
         );
@@ -1699,11 +1711,16 @@ class _AiChatPageState extends State<AiChatPage> {
                 reply.action,
                 current: activeWorkout,
                 profile: training,
+                expectedDays: requestedDays,
                 allowSingleMuscle: singleMuscleExclusive,
               )
             : [];
         if (issues.isNotEmpty) {
-          addMessage(issues.join(' '));
+          addMessage(
+            issues.any((i) => i.code == 'frequency')
+                ? 'La propuesta no coincide con los días solicitados o disponibles. Tu rutina sigue igual.'
+                : issues.map((i) => i.message).join(' '),
+          );
           await persist();
           return;
         }
@@ -1713,6 +1730,7 @@ class _AiChatPageState extends State<AiChatPage> {
               reply.reply,
               response: reply,
               status: 'pending',
+              expectedDays: requestedDays,
               allowSingleMuscle: singleMuscleExclusive,
             ),
           ),

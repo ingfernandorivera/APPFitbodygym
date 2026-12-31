@@ -17,7 +17,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await Supabase.initialize(
       url: 'https://example.supabase.co',
-      anonKey: 'test-key',
+      publishableKey: 'test-key',
       httpClient: MockClient((request) async {
         final ids = request.url.queryParameters['exercise_id'] ?? '';
         requestedCurl =

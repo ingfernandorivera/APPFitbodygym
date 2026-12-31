@@ -56,8 +56,9 @@ Future<WorkoutExercise?> _open(
         profile = await routineProfile(
           TrainingProfileStore(storageUserId: storageUserId),
         );
-      } catch (_) {
-        profile = null;
+      } on StateError {
+        // No ofrecer sustituciones si el perfil está pendiente de revisión.
+        return [];
       }
     }
     final db = Supabase.instance.client;

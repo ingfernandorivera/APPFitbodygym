@@ -4,6 +4,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../shared/presentation/atomic_design/molecules/feature_list_item.dart';
 import '../../membership/models/membership_status.dart';
 import '../../assessment/data/training_profile_store.dart';
+import '../../assessment/models/training_profile.dart';
+import '../../training/data/routine_profile.dart';
 import '../../assessment/widgets/assessment_entry.dart';
 import '../../gym_info/widgets/gym_info_section.dart';
 import '../data/app_user_profile_store.dart';
@@ -34,10 +36,31 @@ class ProfilePage extends StatefulWidget {
 
 class _ProfilePageState extends State<ProfilePage> {
   late Future<AppUserProfile> profileFuture;
+  late final assessment =
+      widget.assessmentStore ??
+      TrainingProfileStore(
+        storageUserId: widget.previewMode ? 'preview' : null,
+      );
+  late Future<TrainingProfile?> trainingFuture;
+
+  void refreshAssessment() {
+    final updated = assessment.load();
+    setState(() {
+      trainingFuture = updated;
+    });
+  }
+
+  @override
+  void dispose() {
+    TrainingProfileStore.changes.removeListener(refreshAssessment);
+    super.dispose();
+  }
 
   @override
   void initState() {
     super.initState();
+    trainingFuture = assessment.load();
+    TrainingProfileStore.changes.addListener(refreshAssessment);
     profileFuture = AppUserProfileStore(
       storageUserId: widget.previewMode ? 'preview' : null,
     ).load();
@@ -51,7 +74,9 @@ class _ProfilePageState extends State<ProfilePage> {
       ),
     );
     if (result != null && mounted) {
-      setState(() => profileFuture = Future.value(result));
+      setState(() {
+        profileFuture = Future.value(result);
+      });
     }
   }
 
@@ -97,11 +122,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   ),
                   const SizedBox(height: 20),
                   AssessmentEntry(
-                    store:
-                        widget.assessmentStore ??
-                        TrainingProfileStore(
-                          storageUserId: widget.previewMode ? 'preview' : null,
-                        ),
+                    store: assessment,
                     membershipActive: widget.membership.active,
                     onOpenAiChat: widget.onOpenAiChat,
                     onOpenInfo: widget.onOpenInfo,
@@ -139,19 +160,36 @@ class _ProfilePageState extends State<ProfilePage> {
                         ? 'Pendiente de completar.'
                         : profile.birthDate,
                   ),
-                  FeatureListItem(
-                    icon: Icons.flag_outlined,
-                    title: 'Objetivo',
-                    description: profile.goal.isEmpty
-                        ? 'Pendiente de completar.'
-                        : profile.goal,
-                  ),
-                  FeatureListItem(
-                    icon: Icons.health_and_safety_outlined,
-                    title: 'Limitaciones',
-                    description: profile.limitations.isEmpty
-                        ? 'Sin limitaciones registradas.'
-                        : profile.limitations,
+                  FutureBuilder<TrainingProfile?>(
+                    future: trainingFuture,
+                    builder: (context, snapshot) {
+                      final training = snapshot.data;
+                      final goal = training?.goal.trim().isNotEmpty == true
+                          ? training!.goal
+                          : profile.goal;
+                      final limitations = combineLimitations(
+                        profile.limitations,
+                        training?.limitations ?? '',
+                      );
+                      return Column(
+                        children: [
+                          FeatureListItem(
+                            icon: Icons.flag_outlined,
+                            title: 'Objetivo',
+                            description: goal.isEmpty
+                                ? 'Pendiente de completar.'
+                                : goal,
+                          ),
+                          FeatureListItem(
+                            icon: Icons.health_and_safety_outlined,
+                            title: 'Limitaciones',
+                            description: limitations.isEmpty
+                                ? 'Sin limitaciones registradas.'
+                                : limitations,
+                          ),
+                        ],
+                      );
+                    },
                   ),
                   const SizedBox(height: 16),
                   const Divider(),

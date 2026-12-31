@@ -6,6 +6,7 @@ import 'personalization_profile.dart';
 import 'prescription_engine.dart';
 import 'trainer_alternatives.dart';
 import 'training_rules.dart';
+import 'workout_quality_validator.dart';
 
 /// Grupos musculares normalizados para planificación semanal y balance de volumen.
 enum MuscleGroupKey {
@@ -762,6 +763,32 @@ class SplitPlanner {
         }
       }
 
+      // La penalización del puntaje no basta si hay pocos ejercicios disponibles.
+      // Comprobar también las series acumuladas en la sesión que se está armando.
+      bool permitsRecovery(Iterable<WorkoutExercise> selected, WorkoutExercise candidate) {
+        if (blueprints.length < 4 || days.isEmpty || candidate.type == 'cardio') return true;
+        for (final m in primaryMuscleKeys(candidate)) {
+          if (m == MuscleGroupKey.core || m == MuscleGroupKey.pantorrillas ||
+              (m == MuscleGroupKey.hombros && classifySlot(candidate) == MovementSlot.rearDeltUpperBack)) {
+            continue;
+          }
+          if (previousDayHeavyMuscles.contains(m) && fatigueTier(candidate) == FatigueTier.high) {
+            return false;
+          }
+          if ((previousDayOverlapSets[m] ?? 0) < 3) continue;
+          var total = candidate.sets;
+          for (final e in selected) {
+            if (e.type == 'cardio' ||
+                (m == MuscleGroupKey.hombros && classifySlot(e) == MovementSlot.rearDeltUpperBack)) {
+              continue;
+            }
+            if (primaryMuscleKeys(e).contains(m)) total += e.sets;
+          }
+          if (total >= 3) return false;
+        }
+        return true;
+      }
+
       if (bp.isRecoveryDay) {
         final recoveryDay = _buildRecoveryDay(
           dayNumber: dayIndex + 1,
@@ -771,6 +798,7 @@ class SplitPlanner {
           personalization: personalization,
           noCardio: noCardio,
           previousIds: previousIds,
+          permitsRecovery: permitsRecovery,
           estimator: estimator,
           isGym: isGym,
         );
@@ -971,6 +999,7 @@ class SplitPlanner {
       }) {
         if (usedIds.contains(prescribed.stableId)) return false;
         if (selected.length >= maxTotalItems) return false;
+        if (!permitsRecovery(selected, prescribed)) return false;
         if (prescribed.type == 'cardio') {
           if (selected.any((x) => x.type == 'cardio')) return false;
           final minStrength = profile.minutesPerSession <= 20 ? 1 : 2;
@@ -1157,7 +1186,7 @@ class SplitPlanner {
           final prescribed = prescribe(candidate);
           if (canAdd(
             prescribed,
-            enforceFamily: false,
+            enforceFamily: true,
             enforceFatigue: false,
             enforceMuscleCap: false,
           )) {
@@ -1205,7 +1234,8 @@ class SplitPlanner {
                 warmupSummary: dayWarmup.summary,
                 exercises: [...selected.take(selected.length - 1), e],
               );
-              return estimator.minutes(trial) <= profile.minutesPerSession &&
+              return permitsRecovery(selected.take(selected.length - 1), e) &&
+                  estimator.minutes(trial) <= profile.minutesPerSession &&
                   (!beginner ||
                       trial.exercises.fold<int>(0, (s, x) => s + x.sets) <=
                           maxSetsPerDay);
@@ -1303,10 +1333,10 @@ class SplitPlanner {
         personalization: personalization,
       ),
     );
-    final issues = WorkoutPlanValidator(
-      catalog,
-    ).validate(plan, profile: profile);
-    if (issues.isNotEmpty) throw StateError(issues.join('\n'));
+    final report = WorkoutQualityValidator(catalog).evaluate(
+      plan, profile: profile, expectedDays: profile.daysPerWeek,
+    );
+    if (!report.isValid) throw StateError(report.issues.join('\n'));
     return plan;
   }
 
@@ -1318,6 +1348,7 @@ class SplitPlanner {
     required PersonalizationProfile personalization,
     required bool noCardio,
     required Set<String> previousIds,
+    required bool Function(Iterable<WorkoutExercise>, WorkoutExercise) permitsRecovery,
     required WorkoutDurationEstimator estimator,
     required bool isGym,
   }) {
@@ -1337,6 +1368,7 @@ class SplitPlanner {
         PrescriptionEngine.prescribeRecoveryExercise(e, profile: profile);
 
     bool fits(WorkoutExercise prescribed) {
+      if (!permitsRecovery(selected, prescribed)) return false;
       if (usedIds.contains(prescribed.stableId)) return false;
       if (usedFamilies.contains(redundancyFamily(prescribed))) return false;
       final trial = WorkoutDay(

@@ -14,6 +14,10 @@ import 'package:fit_body_gym/features/assessment/data/training_profile_store.dar
 import 'package:fit_body_gym/features/assessment/models/training_profile.dart';
 import 'package:fit_body_gym/features/training/data/exercise_catalog.dart';
 import 'package:fit_body_gym/features/training/data/split_planner.dart';
+import 'package:fit_body_gym/features/training/data/routine_profile.dart';
+import 'package:fit_body_gym/features/training/data/training_rules.dart';
+import 'package:fit_body_gym/features/training/data/workout_quality_validator.dart';
+import 'package:fit_body_gym/features/profile/models/app_user_profile.dart';
 import 'package:fit_body_gym/features/training/data/workout_history_store.dart';
 import 'package:fit_body_gym/features/training/data/workout_plan_store.dart';
 import 'package:fit_body_gym/features/training/models/workout_plan.dart';
@@ -389,6 +393,7 @@ void main() {
       final resp = modifier().buildTodayExpressPlan(
         activePlan: plan,
         availableMinutes: 30,
+        profile: intermediateProfile,
         history: const [],
       );
       expect(resp.action.type, AiActionType.answer);
@@ -432,6 +437,106 @@ void main() {
       expect(guidance, contains('rodilla'));
       expect(guidance, contains('Sentadilla trasera con barra'));
       expect(guidance, contains('Editar evaluación'));
+    });
+  });
+
+  group('Coherencia de evaluación, chat y entrenamiento', () {
+    test('Las negaciones claras no anulan otras limitaciones ni dolor actual', () {
+      for (final text in ['Sin molestias', 'No tengo lesiones', 'Sin dolor', 'No me duele nada']) {
+        expect(combineLimitations(text, 'Rodilla'), 'Rodilla');
+        expect(painReport(text), isFalse);
+        final p = intermediateProfile.copyWith(limitations: text);
+        expect(allowedExercise(ex('seated_row'), p), isTrue);
+      }
+      expect(painReport('No me duele nada, pero me molesta la rodilla'), isTrue);
+      expect(painReport('No me duele mucho el hombro'), isTrue);
+      expect(painReport('Ya no me duele el hombro'), isFalse);
+      expect(allowedExercise(ex('seated_row'), intermediateProfile.copyWith(limitations: 'Muñeca')), isFalse);
+      expect(allowedExercise(ex('leg_press'), intermediateProfile.copyWith(limitations: 'Muñeca')), isTrue);
+    });
+
+    test('El objetivo de la evaluación guía al chat y al plan', () {
+      const app = AppUserProfile(fullName: '', birthDate: '', phone: '', goal: 'Bajar grasa', limitations: 'Sin molestias');
+      final context = UserProfileContext(trainingProfile: intermediateProfile, appProfile: app);
+      expect(context.toMergedMap()['goal'], intermediateProfile.goal);
+      expect(UserProfileContext(appProfile: app).goal, app.goal);
+    });
+
+    test('Versión exprés revisa el perfil actual y no excede el tiempo', () {
+      final plan = basePlan();
+      final response = modifier().buildTodayExpressPlan(
+        activePlan: plan, availableMinutes: 30, history: const [],
+        profile: intermediateProfile.copyWith(limitations: 'Hombro'),
+      );
+      expect(response.reply, contains('evaluación'));
+      for (final e in plan.days.first.exercises) {
+        expect(response.reply, isNot(contains(e.name)));
+      }
+      for (final minutes in [5, 10]) {
+        final short = modifier().buildTodayExpressPlan(
+          activePlan: plan, availableMinutes: minutes, history: const [], profile: intermediateProfile,
+        );
+        expect(short.reply, contains('al menos 15 minutos'));
+        expect(short.reply, isNot(contains('×')));
+      }
+    });
+
+    test('Los cambios de equipo solo ofrecen alternativas del entrenador', () {
+      final curl = ex('low_pulley_bicep_curl');
+      final plan = basePlan().copyWith(days: [basePlan().days.first.copyWith(exercises: [curl])]);
+      String reply(Map<String, Set<String>> approved) => modifier().buildMachineBusyGuidance(
+        text: 'La polea del curl de bíceps en polea baja está ocupada',
+        activePlan: plan, profile: intermediateProfile, history: const [],
+        trainerAlternatives: approved,
+      ).reply;
+      final approved = reply({curl.id: {'dumbbell_curl'}});
+      expect(approved, contains(ex('dumbbell_curl').name));
+      expect(approved, isNot(contains('Curl predicador')));
+      expect(reply({}), isNot(contains(ex('dumbbell_curl').name)));
+    });
+
+    test('Las limitaciones no dejan días consecutivos de alta demanda', () {
+      for (final limitation in ['Hombro sensible','Codo','Rodilla sensible','Muñeca','Evitar saltos']) {
+        final profile = intermediateProfile.copyWith(limitations: limitation, minutesPerSession: 45);
+        final plan = SplitPlanner(clock: () => now).generate(profile);
+        final report = const WorkoutQualityValidator(ExerciseCatalog.exercises)
+            .evaluate(plan, profile: profile, expectedDays: 4);
+        expect(report.issues, isEmpty, reason: limitation);
+        expect(report.analysis.consecutiveHeavyOverlaps, isEmpty);
+      }
+    });
+
+    test('Se excluyen sentadillas y press militar sin quitar los ejercicios de pantorrilla', () {
+      final p = intermediateProfile.copyWith(preferences: 'no quiero hacer sentadillas, sin press militar');
+      for (final id in ['squat_barbell','belt_squat','barbell_split_squat','military_press','dumbbell_shoulder_press']) {
+        expect(allowedExercise(ex(id), p), isFalse, reason: id);
+      }
+      expect(allowedExercise(ex('belt_squat_calf_raise'), p), isTrue);
+    });
+
+    testWidgets('Una propuesta de un día no se puede aplicar si se pidieron tres', (tester) async {
+      const id = 'qa-frecuencia';
+      final store = TrainingProfileStore(storageUserId: id);
+      final plans = WorkoutPlanStore(storageUserId: id);
+      await store.save(intermediateProfile.copyWith(daysPerWeek: 3));
+      final service = _RecordingAiChatService(replyBuilder: (_) => AiChatResponse(
+        reply: 'Propuesta breve.',
+        action: AiWorkoutAction(type: AiActionType.proposeWorkout, expectedVersion: 0,
+          plan: basePlan().copyWith(days: [basePlan().days.first])),
+      ));
+      await tester.pumpWidget(MaterialApp(theme: AppTheme.dark, home: Scaffold(body:
+        AiChatPage(storageUserId: id, profileStore: store, planStore: plans,
+          historyStore: WorkoutHistoryStore(storageUserId: id), chatService: service,
+          onOpenTraining: () {}),
+      )));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Quiero una rutina de tres días');
+      await tester.tap(find.byIcon(Icons.send_rounded));
+      await tester.pumpAndSettle();
+      expect(service.callCount, 1);
+      expect(find.textContaining('días solicitados'), findsOneWidget);
+      expect(find.text('Aplicar'), findsNothing);
+      expect(await plans.load(), isNull);
     });
   });
 

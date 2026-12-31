@@ -9,7 +9,45 @@ String normalized(String value) => value
     .replaceAll('é', 'e')
     .replaceAll('í', 'i')
     .replaceAll('ó', 'o')
-    .replaceAll('ú', 'u');
+    .replaceAll('ú', 'u')
+    .replaceAll('ü', 'u')
+    .replaceAll('ñ', 'n')
+    .replaceAll(RegExp(r'[\u0300-\u036f]'), '');
+
+bool noLimitation(String value) => const {
+  '',
+  'ninguna',
+  'ninguno',
+  'ninguna indicada',
+  'no',
+  'sin lesiones',
+  'sin limitaciones',
+  'sin molestias',
+  'sin dolor',
+  'no tengo lesiones',
+  'no tengo limitaciones',
+  'no tengo molestias',
+  'no tengo dolor',
+  'no me duele nada',
+}.contains(normalized(value).trim().replaceFirst(RegExp(r'[.!]+$'), ''));
+
+bool _isSquat(WorkoutExercise e) =>
+    normalized(e.name).contains('sentadilla') ||
+    RegExp(r'(^|_)squat($|_)').hasMatch(e.id) && !e.id.contains('calf');
+
+bool _usesImpact(WorkoutExercise e) =>
+    e.id == 'treadmill_run' ||
+    RegExp(
+      r'salto|jump|pliometr',
+    ).hasMatch(normalized('${e.name} ${e.movementPattern}'));
+
+const _needsApparatus = {
+  'pull_ups',
+  'parallel_dips',
+  'hyperextension_45',
+  'hyperextension_hip_extension',
+  'elevated_push_ups',
+};
 
 class PlanIssue {
   const PlanIssue(this.code, this.path, this.message);
@@ -24,13 +62,13 @@ class WorkoutDurationEstimator {
       ? e.minReps * 60
       : e.sets * (e.maxReps * 4 + 10) + (e.sets - 1) * e.restSeconds;
   int daySeconds(WorkoutDay day) {
-    final warmupSeconds =
-        (day.warmupMinutes != null && day.warmupMinutes! > 0)
+    final warmupSeconds = (day.warmupMinutes != null && day.warmupMinutes! > 0)
         ? day.warmupMinutes! * 60
         : 300;
     return warmupSeconds +
         day.exercises.fold<int>(0, (sum, e) => sum + exerciseSeconds(e) + 45);
   }
+
   int minutes(WorkoutDay day) => (daySeconds(day) / 60).ceil();
 }
 
@@ -48,7 +86,9 @@ bool painReport(String text) =>
       r'\b(duele\w*|duelen|me duele|me dolio|esguince|desgarro|no puedo levantar|no puedo mover|no puedo cargar|me operaron|dolor\w*|molest\w*|lesion\w*|lastim\w*|pinchazo\w*|operad\w*|cirugia|fractura\w*|tendinitis|hernia\w*|inflam\w*|no puedo hacer|tengo prohibido)\b',
     ).hasMatch(
       normalized(text).replaceAll(
-        RegExp(r'\b(sin|no tengo) (dolor|molestias|lesiones)\b'),
+        RegExp(
+          r'\b(?:(?:sin|no tengo) (?:dolor|molestias|lesiones)|no me duele nada|(?:ya )?no me duele(?:n)?(?=\s*(?:[.,;!?]|$)|\s+(?:el|la|los|las)\b))\b',
+        ),
         '',
       ),
     );
@@ -81,17 +121,14 @@ bool allowedExercise(WorkoutExercise e, TrainingProfile profile) {
         'squat|lunge|knee|hip_|hinge|plantar|cardio|ankle',
       ).hasMatch(pattern) ||
       RegExp('pierna|glute|cuadriceps|pantorrilla|isquio').hasMatch(muscles);
-  if (limitations.isNotEmpty &&
-      ![
-        'ninguna',
-        'ninguno',
-        'ninguna indicada',
-        'sin limitaciones',
-        'no',
-        'sin lesiones',
-      ].contains(limitations)) {
-    for (final part in limitations.split(RegExp(r'[,;\n]+'))) {
-      if (part.trim().isEmpty) continue;
+  if (!noLimitation(limitations)) {
+    for (final raw in limitations.split(RegExp(r'[,;\n]+'))) {
+      final part = raw.trim();
+      if (noLimitation(part)) continue;
+      if (RegExp(r'^(?:evitar|sin) (?:saltos|impacto)$').hasMatch(part)) {
+        if (_usesImpact(e)) return false;
+        continue;
+      }
       if (RegExp(
         'fractura|cirugia|operad|agud|intens|severo|hernia|desgarro|esguince|postoperatorio|prohibid|no puedo|evitar|cervical',
       ).hasMatch(part)) {
@@ -155,11 +192,19 @@ bool allowedExercise(WorkoutExercise e, TrainingProfile profile) {
   final place = normalized(profile.trainingLocation);
   final home = place.contains('casa') || place.contains('aire libre');
   final preferences = normalized(profile.preferences);
+  if (hasNegatedPreference(preferences, r'sentadillas?|squats?') &&
+      _isSquat(e)) {
+    return false;
+  }
+  if (hasNegatedPreference(preferences, r'press (?:militar|de hombros)') &&
+      pattern == 'vertical_push') {
+    return false;
+  }
   if (hasNegatedPreference(preferences, 'cardio') && e.type == 'cardio') {
     return false;
   }
   if (hasNegatedPreference(preferences, r'correr|impacto|saltos|trotar') &&
-      e.id == 'treadmill_run') {
+      _usesImpact(e)) {
     return false;
   }
   if (hasNegatedPreference(preferences, r'mancuernas?') &&
@@ -183,7 +228,13 @@ bool allowedExercise(WorkoutExercise e, TrainingProfile profile) {
   if (!home && !bodyweightOnly && ExerciseCatalog.isHomeOnly(id: e.id)) {
     return false;
   }
-  if (e.equipment == 'bodyweight') return true;
+  if (e.equipment == 'bodyweight') {
+    if ((home || equipment.contains('sin equipo')) &&
+        _needsApparatus.contains(e.id)) {
+      return false;
+    }
+    return true;
+  }
   if (equipment.contains('sin equipo') || equipment.contains('peso corporal')) {
     return false;
   }

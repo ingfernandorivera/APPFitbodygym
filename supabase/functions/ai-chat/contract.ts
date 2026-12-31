@@ -79,17 +79,31 @@ const IGNORED_LIMITATIONS = new Set([
   "ninguna indicada",
   "sin limitaciones",
   "no",
-  "sin lesiones",
+  "sin lesiones", "sin molestias", "sin dolor", "no tengo lesiones",
+  "no tengo molestias", "no tengo dolor", "no tengo limitaciones", "no me duele nada",
 ]);
 
+const NEEDS_APPARATUS = new Set([
+  "pull_ups", "parallel_dips", "hyperextension_45",
+  "hyperextension_hip_extension", "elevated_push_ups",
+]);
+
+function requestedDays(message: unknown): number | undefined {
+  const match = /\b([1-7]|un|uno|una|dos|tres|cuatro|cinco|seis|siete)\s*dias?\b/.exec(normalize(message));
+  if (!match) return undefined;
+  const words: Record<string, number> = {un:1, uno:1, una:1, dos:2, tres:3, cuatro:4, cinco:5, seis:6, siete:7};
+  return words[match[1]] ?? Number(match[1]);
+}
+
 export function isPainReport(value: unknown): boolean {
-  const cleaned = normalize(value).replace(/\b(sin|no tengo) (dolor|molestias|lesiones)\b/g, "");
+  const cleaned = normalize(value).replace(/\b(?:(?:sin|no tengo) (?:dolor|molestias|lesiones)|no me duele nada|(?:ya )?no me duele(?:n)?(?=\s*(?:[.,;!?]|$)|\s+(?:el|la|los|las)\b))\b/g, "");
   return /\b(duele\w*|duelen|me duele|me dolio|esguince|desgarro|no puedo levantar|no puedo mover|no puedo cargar|me operaron|dolor\w*|molest\w*|lesion\w*|lastim\w*|pinchazo\w*|operad\w*|cirugia|fractura\w*|tendinitis|hernia\w*|inflam\w*|no puedo hacer|tengo prohibido)\b/.test(cleaned);
 }
 
 export function isExerciseAllowed(canonical: ObjectValue, profile: ObjectValue): boolean {
   if (isExcluded(canonical)) return false;
   const limitations = normalize(profile.limitations);
+  const impact = canonical.id === "treadmill_run" || /salto|jump|pliometr/.test(normalize([canonical.name, canonical.movementPattern].join(" ")));
   const pattern = String(canonical.movementPattern ?? "");
   const muscleText = normalize([
     canonical.name,
@@ -102,7 +116,11 @@ export function isExerciseAllowed(canonical: ObjectValue, profile: ObjectValue):
 
   if (limitations.length > 0 && !IGNORED_LIMITATIONS.has(limitations)) {
     for (const part of limitations.split(/[,;\n]+/)) {
-      if (!part.trim()) continue;
+      if (!part.trim() || IGNORED_LIMITATIONS.has(part.trim().replace(/[.!]+$/, ""))) continue;
+      if (/^(evitar|sin) (saltos|impacto)$/.test(part.trim())) {
+        if (impact) return false;
+        continue;
+      }
       if (/fractura|cirugia|operad|agud|intens|severo|hernia|desgarro|esguince|postoperatorio|prohibid|no puedo|evitar|cervical/.test(part)) {
         return false;
       }
@@ -130,8 +148,12 @@ export function isExerciseAllowed(canonical: ObjectValue, profile: ObjectValue):
   const home = place.includes("casa") || place.includes("aire libre");
   const preferences = normalize(profile.preferences);
 
+  if (hasNegatedPreference(preferences, "sentadillas?|squats?") &&
+      (normalize(canonical.name).includes("sentadilla") ||
+        (/(^|_)squat($|_)/.test(String(canonical.id)) && !String(canonical.id).includes("calf")))) return false;
+  if (hasNegatedPreference(preferences, "press (?:militar|de hombros)") && pattern === "vertical_push") return false;
   if (hasNegatedPreference(preferences, "cardio") && canonical.type === "cardio") return false;
-  if (hasNegatedPreference(preferences, "correr|impacto|saltos|trotar") && canonical.id === "treadmill_run") return false;
+  if (hasNegatedPreference(preferences, "correr|impacto|saltos|trotar") && impact) return false;
   if (hasNegatedPreference(preferences, "mancuernas?") && canonical.equipment === "dumbbell") return false;
   if (hasNegatedPreference(preferences, "maquinas?") && canonical.equipment === "machine") return false;
   if (hasNegatedPreference(preferences, "barras?") && canonical.equipment === "barbell") return false;
@@ -140,6 +162,7 @@ export function isExerciseAllowed(canonical: ObjectValue, profile: ObjectValue):
   const bodyweightOnly = equipment.includes("sin equipo") || equipment.includes("peso corporal");
   if (!home && !bodyweightOnly && HOME_ONLY_IDS.has(String(canonical.id ?? ""))) return false;
 
+  if ((home || equipment.includes("sin equipo")) && NEEDS_APPARATUS.has(String(canonical.id))) return false;
   if (canonical.equipment !== "bodyweight") {
     if (equipment.includes("sin equipo") || equipment.includes("peso corporal")) return false;
     if (equipment.includes("mancuerna") && !equipment.includes("maquina") && !equipment.includes("completo") && canonical.equipment !== "dumbbell") return false;
@@ -245,6 +268,11 @@ export function sanitizeResponse(
   if (!text(p.name) || !text(p.goal) || !text(p.id) || p.version !== expected + 1 || !integer(p.plannedMinutes, 15, 240) || !integer(p.block, 1, 1000) || !integer(p.week, 1, 1000) || !text(p.changeReason) || !Number.isFinite(Date.parse(String(p.createdAt))) || !Array.isArray(p.days) || p.days.length < 1 || p.days.length > 7) return fallback;
   if (expected > 0 && object(current) && p.id !== current.id) return fallback;
   if (object(profile) && (typeof profile.daysPerWeek !== "number" || p.days.length > profile.daysPerWeek || typeof profile.minutesPerSession !== "number" || p.plannedMinutes > profile.minutesPerSession)) return fallback;
+
+  const count = requestedDays(userMessage);
+  if (count !== undefined && p.days.length !== count) {
+    return {type: "answer", reply: "La propuesta no coincide con los días solicitados. Tu rutina sigue igual. Pedime otra propuesta."};
+  }
 
   const known = buildCatalogMap(catalog);
   const totalWeeks = integer(p.totalWeeks, 1, 12)

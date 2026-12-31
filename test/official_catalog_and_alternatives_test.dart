@@ -319,7 +319,7 @@ void main() {
       );
     });
 
-    test('allowedExercise bloquea los 11 de casa en Gimnasio, permite Fondos en paralelas y conserva Casa', () {
+    test('Distingue el lugar de entrenamiento de los accesorios disponibles', () {
       final gymProfile = makeProfile(location: 'Gimnasio', equipment: 'Gimnasio completo');
       final homeProfile = makeProfile(location: 'Casa', equipment: 'Sin equipo');
 
@@ -327,12 +327,15 @@ void main() {
       for (final id in ExerciseCatalog.homeOnlyIds) {
         final ex = ExerciseCatalog.byId(id);
         expect(allowedExercise(ex, gymProfile), isFalse, reason: '$id no debe salir en Gimnasio');
-        expect(allowedExercise(ex, homeProfile), isTrue, reason: '$id debe seguir disponible en Casa');
+        final needsSupport = {'pull_ups', 'elevated_push_ups'}.contains(id);
+        expect(allowedExercise(ex, homeProfile), !needsSupport, reason: id);
       }
 
       final dips = ExerciseCatalog.byId('parallel_dips');
       expect(allowedExercise(dips, gymProfile), isTrue);
-      expect(allowedExercise(dips, homeProfile), isTrue);
+      for (final id in ['parallel_dips','pull_ups','hyperextension_45','hyperextension_hip_extension','elevated_push_ups']) {
+        expect(allowedExercise(ExerciseCatalog.byId(id), homeProfile), isFalse, reason: id);
+      }
     });
 
     test('los 100 ejercicios del gimnasio tienen video y archivo de miniatura .jpg local', () {

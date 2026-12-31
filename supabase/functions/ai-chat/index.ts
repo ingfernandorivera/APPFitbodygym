@@ -320,6 +320,7 @@ ${formatAllowedCatalogPrompt(allowedCatalog)}
    - Si el cliente prioriza un músculo (ej. pecho y piernas), dale protagonismo (primeros ejercicios y mayor volumen) sin abandonar espalda, hombros, brazos y core (salvo petición explícita exclusiva).
    - Para bajar grasa, NO asignes rutinas compuestas solo por cardio; mantén entrenamiento de fuerza con acondicionamiento complementario.
    - Evita sucesiones innecesarias de ejercicios casi idénticos el mismo día.
+   - Conservá el número exacto de días que pidió la persona. Si no es viable, pedí aclaración sin ofrecer una semana incompleta. En casa sin equipo evitá accesorios, barras, paralelas y bancos. No inventes alternativas aprobadas por el entrenador.
    - Principiantes: máximo 12 series por sesión. Respeta minutos disponibles (${tp?.minutesPerSession ?? 60} min) y días disponibles (${tp?.daysPerWeek ?? 3} días).
 4. PROGRESIÓN POR BLOQUES:
    - Usa [RESUMEN DE PROGRESO REAL] para recomendar subir carga, mantener, bajar peso, semana de descarga o revisión profesional.

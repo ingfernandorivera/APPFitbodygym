@@ -5,20 +5,11 @@ import '../models/workout_plan.dart';
 import 'training_rules.dart';
 import 'exercise_catalog.dart';
 
-String combineLimitations(String a, String b) => {a.trim(), b.trim()}
-    .where(
-      (v) =>
-          v.isNotEmpty &&
-          ![
-            'ninguna',
-            'ninguno',
-            'no',
-            'sin lesiones',
-            'sin limitaciones',
-            'ninguna indicada',
-          ].contains(normalized(v)),
-    )
-    .join(', ');
+String combineLimitations(String a, String b) => {
+  for (final value in [a, b])
+    for (final part in value.split(RegExp(r'[,;\n]+')))
+      if (!noLimitation(part)) part.trim(),
+}.join(', ');
 
 Future<TrainingProfile?> routineProfile(TrainingProfileStore store) async {
   if (await store.needsReview()) {
@@ -40,9 +31,11 @@ Future<bool> sessionAllowed(
   try {
     final profile = await routineProfile(store);
     if (profile == null) {
-      return (await AppUserProfileStore(
-        storageUserId: store.userId,
-      ).load()).limitations.trim().isEmpty;
+      return noLimitation(
+        (await AppUserProfileStore(
+          storageUserId: store.userId,
+        ).load()).limitations,
+      );
     }
     return exercises.every((e) {
       final canonical = ExerciseCatalog.exercises

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../training/data/routine_profile.dart';
+import '../../training/data/training_rules.dart';
 import '../../training/data/demo_workout_generator.dart';
 import '../../training/data/workout_history_store.dart';
 import '../../training/data/workout_plan_store.dart';
@@ -704,6 +705,15 @@ class _TrainingAssessmentPageState extends State<TrainingAssessmentPage> {
                 ),
             ],
           ),
+          if (RegExp(
+            r'\b(cuello|cervical\w*)\b',
+          ).hasMatch(normalized(answers['limitations']?.toString() ?? '')))
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text(
+                'Podés guardar tu evaluación. Para una molestia de cuello, el entrenador debe revisar tu rutina antes de que puedas iniciarla.',
+              ),
+            ),
         ] else if (presets.isNotEmpty) ...[
           const SizedBox(height: 10),
           const Text(

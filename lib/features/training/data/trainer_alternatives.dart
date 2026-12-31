@@ -56,6 +56,7 @@ class TrainerAlternativesService {
     List<WorkoutExercise>? catalog,
     Map<String, Set<String>> trainerApprovedByExercise = const {},
     bool requireVideo = false,
+    bool trainerOnly = false,
   }) {
     final effectiveCatalog = catalog ?? ExerciseCatalog.exercises;
     final byId = <String, WorkoutExercise>{};
@@ -108,14 +109,15 @@ class TrainerAlternativesService {
     for (final id in trainerIds) {
       addCandidate(id, isTrainerApproved: true);
     }
-    for (final id in catalogAltIds) {
-      addCandidate(id, isTrainerApproved: trainerIds.contains(id));
+    if (!trainerOnly) {
+      for (final id in catalogAltIds) {
+        addCandidate(id, isTrainerApproved: trainerIds.contains(id));
+      }
     }
 
     int priority(WorkoutExercise e, bool trainerApproved) {
       if (trainerApproved) return 0;
-      final isOfficial =
-          e.catalogId != null && e.catalogId!.startsWith('ex_');
+      final isOfficial = e.catalogId != null && e.catalogId!.startsWith('ex_');
       if (isOfficial &&
           e.mediaStatus == 'video' &&
           (e.mediaUrl?.isNotEmpty ?? false)) {

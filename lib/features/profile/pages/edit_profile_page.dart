@@ -127,9 +127,14 @@ class _EditProfilePageState extends State<EditProfilePage> {
           const SizedBox(height: 14),
           AppTextField(
             controller: goal,
-            labelText: 'Objetivo principal',
+            labelText: 'Objetivo personal',
             prefixIcon: Icons.flag_outlined,
             textInputAction: TextInputAction.next,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Si ya completaste la evaluación, cambiá allí el objetivo de tu rutina.',
+            style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 14),
           AppTextField(
