@@ -63,6 +63,12 @@ class TrainingProfileStore {
     changes.value++;
   }
 
+  Future<void> dismissTestReview() async {
+    final prefs = await SharedPreferences.getInstance();
+    await _checked(prefs.remove('${_key}_review'));
+    changes.value++;
+  }
+
   Future<void> save(TrainingProfile profile) async {
     final key = _key;
     final prefs = await SharedPreferences.getInstance();

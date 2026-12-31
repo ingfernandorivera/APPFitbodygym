@@ -562,6 +562,118 @@ void main() {
       expect(await plans.load(), isNull);
     });
 
+    testWidgets('Los pedidos de distribución de las capturas crean vistas previas', (tester) async {
+      const id = 'qa-distribucion-captura';
+      final store = TrainingProfileStore(storageUserId: id);
+      final plans = WorkoutPlanStore(storageUserId: id);
+      final service = _RecordingAiChatService();
+      final profile = intermediateProfile.copyWith(
+        limitations: 'Espalda baja, Rodilla sensible, Tolerado: Abducción sentada en máquina, Tolerado: Elevación de talones en prensa',
+      );
+      await store.save(profile);
+      await plans.save(basePlan());
+      await tester.pumpWidget(MaterialApp(theme: AppTheme.dark, home: Scaffold(body:
+        AiChatPage(storageUserId: id, profileStore: store, planStore: plans,
+          historyStore: WorkoutHistoryStore(storageUserId: id), chatService: service,
+          onOpenTraining: () {}),
+      )));
+      await tester.pumpAndSettle();
+      for (final query in [
+        'quiero una rutina nueva que lleve 2 músculos por día',
+        'hola quiero una nueva rutina que involucre 2 músculos por día',
+        'pero me gustaría una rutina donde hago tren superior adelante primero día y en el segundo día para descansar el tren superior solo me toque ejercicios del tren inferior',
+      ]) {
+        await tester.enterText(find.byType(TextField), query);
+        await tester.tap(find.byIcon(Icons.send_rounded));
+        await tester.pumpAndSettle();
+        expect(service.callCount, 0);
+        expect((await plans.load())!.version, 1);
+      }
+      expect(find.textContaining('Rutina de tren superior e inferior'), findsWidgets);
+      expect(find.text('Aplicar').last, findsOneWidget);
+      await tester.ensureVisible(find.text('Aplicar').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Aplicar').last);
+      await tester.pumpAndSettle();
+      final saved = (await plans.load())!;
+      expect(saved.version, 2);
+      expect(saved.days.map((d) => d.title), ['Tren superior','Tren inferior','Tren superior','Tren inferior']);
+      expect(saved.days[1].exercises.map((e) => e.id), everyElement(isIn(['seated_hip_abduction_machine','leg_press_calf_raise'])));
+      expect(saved.days.expand((d) => d.exercises).every((e) => allowedExercise(e,profile)), isTrue);
+    });
+
+    test('Dos músculos principales por día y bloqueo con tren sin opciones', () {
+      final planner = SplitPlanner(clock: () => now);
+      for (final profile in [
+        intermediateProfile,
+        intermediateProfile.copyWith(limitations: 'Espalda baja, Rodilla sensible'),
+        intermediateProfile.copyWith(limitations: 'Espalda baja, Rodilla sensible, Tolerado: Abducción sentada en máquina'),
+      ]) {
+        final plan = planner.generate(profile, twoGroupsPerDay: true);
+        expect(plan.days, hasLength(profile.daysPerWeek));
+        for (final day in plan.days) {
+          expect(day.exercises.expand(SplitPlanner.primaryMuscleKeys).toSet(), hasLength(2));
+        }
+      }
+      final restricted = intermediateProfile.copyWith(limitations: 'Espalda baja, Rodilla sensible');
+      expect(() => planner.generate(restricted, alternateUpperLower:true),
+        throwsA(isA<StateError>().having((e) => e.message, 'causa', contains('tren inferior'))));
+      final singleLower = restricted.copyWith(
+        limitations: '${restricted.limitations}, Tolerado: Abducción sentada en máquina',
+      );
+      final plan=planner.generate(singleLower, alternateUpperLower: true);
+      expect(plan.days[1].exercises.map((e) => e.id), ['seated_hip_abduction_machine']);
+    });
+
+    test('Distribuciones explícitas respetan frecuencia, orden y minutos', () {
+      final planner = SplitPlanner(clock: () => now);
+      for (final days in [2, 3, 4, 5, 6, 7]) {
+        for (final minutes in [30, 75]) {
+          final profile = intermediateProfile.copyWith(daysPerWeek: days, minutesPerSession: minutes);
+          for (final two in [false, true]) {
+            final plan = planner.generate(profile, alternateUpperLower: true,
+              startsWithUpper: false, twoGroupsPerDay: two);
+            expect(plan.days, hasLength(days));
+            for (final day in plan.days) {
+              expect(day.title, day.dayNumber.isOdd ? 'Tren inferior' : 'Tren superior');
+              expect(day.estimatedMinutes, lessThanOrEqualTo(minutes));
+              if (two) expect(day.exercises.expand(SplitPlanner.primaryMuscleKeys).toSet(), hasLength(2));
+            }
+          }
+        }
+      }
+    });
+
+    testWidgets('Una prueba de dolor pide confirmación y conserva la evaluación', (tester) async {
+      const id = 'qa-retiro-prueba';
+      final store = TrainingProfileStore(storageUserId: id);
+      final plans = WorkoutPlanStore(storageUserId: id);
+      final profile = intermediateProfile.copyWith(limitations: 'Rodilla sensible');
+      await store.save(profile);
+      final service = _RecordingAiChatService();
+      await tester.pumpWidget(MaterialApp(theme: AppTheme.dark, home: Scaffold(body:
+        AiChatPage(storageUserId: id, profileStore: store, planStore: plans,
+          historyStore: WorkoutHistoryStore(storageUserId: id), chatService: service,
+          onOpenTraining: () {}),
+      )));
+      await tester.pumpAndSettle();
+      Future<void> ask(String text) async {
+        await tester.enterText(find.byType(TextField), text);
+        await tester.tap(find.byIcon(Icons.send_rounded));
+        await tester.pumpAndSettle();
+      }
+      await ask('Me duele la rodilla');
+      expect(await store.needsReview(), isTrue);
+      await ask('olvídalo era mentira');
+      expect(find.textContaining('Si el reporte de dolor fue solo una prueba'), findsOneWidget);
+      expect(await store.needsReview(), isTrue);
+      await ask('Confirmo que fue una prueba y no tengo dolor');
+      expect(await store.needsReview(), isFalse);
+      expect((await store.load())!.toJson(), profile.toJson());
+      expect(await plans.load(), isNull);
+      expect(service.callCount, 0);
+    });
+
     testWidgets('Una propuesta de un día no se puede aplicar si se pidieron tres', (tester) async {
       const id = 'qa-frecuencia';
       final store = TrainingProfileStore(storageUserId: id);

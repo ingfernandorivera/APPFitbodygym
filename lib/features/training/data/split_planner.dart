@@ -682,8 +682,20 @@ class SplitPlanner {
   }
 
   /// Genera el plan semanal completo respetando todas las reglas de Punto 1–5.
+  static String muscleLabel(MuscleGroupKey muscle) => switch (muscle) {
+    MuscleGroupKey.biceps => 'Bíceps',
+    MuscleGroupKey.triceps => 'Tríceps',
+    MuscleGroupKey.cuadriceps => 'Cuádriceps',
+    MuscleGroupKey.gluteos => 'Glúteos',
+    MuscleGroupKey.core => 'Abdomen',
+    _ => '${muscle.name[0].toUpperCase()}${muscle.name.substring(1)}',
+  };
+
   WorkoutPlan generate(
     TrainingProfile profile, {
+    bool twoGroupsPerDay = false,
+    bool alternateUpperLower = false,
+    bool startsWithUpper = true,
     List<WorkoutSession> history = const [],
     Map<String, Set<String>> trainerAlternatives = const {},
   }) {
@@ -730,7 +742,29 @@ class SplitPlanner {
     final upperOnly = available.contains(MuscleGroupKey.pecho) &&
         available.contains(MuscleGroupKey.espalda) && !available.any(_lowerMuscles.contains);
     // No rellenar un día de piernas con ejercicios arbitrarios de torso.
-    final blueprints = (upperOnly || mixed) && usual.length > 1
+    final structured = alternateUpperLower || twoGroupsPerDay;
+    final compatibleStrength = structured
+        ? pool.where((e) => e.type == 'strength' &&
+            !personalization.history.hasRecentDiscomfort(e)).toList()
+        : const <WorkoutExercise>[];
+    List<WorkoutExercise> forRegion(Set<MuscleGroupKey> region) =>
+        compatibleStrength.where((e) => primaryMuscleKeys(e).isNotEmpty &&
+            primaryMuscleKeys(e).every(region.contains)).toList();
+    final upperExercises = forRegion(_upperMuscles);
+    final lowerExercises = forRegion(_lowerMuscles);
+    if (alternateUpperLower) {
+      if (profile.daysPerWeek < 2) {
+        throw StateError('La división de tren superior e inferior necesita al menos dos días disponibles en tu evaluación.');
+      }
+      if (upperExercises.isEmpty || lowerExercises.isEmpty) {
+        final region = lowerExercises.isEmpty ? 'inferior' : 'superior';
+        throw StateError('Con tu equipo y tus limitaciones actuales no hay ejercicios compatibles para un día de tren $region. Revisá esa zona con tu entrenador.');
+      }
+    }
+    final templates = _blueprintsFor(SplitType.upperLower);
+    final blueprints = alternateUpperLower
+        ? List.generate(profile.daysPerWeek, (i) => templates[(i + (startsWithUpper ? 0 : 1)) % templates.length])
+        : (upperOnly || mixed) && usual.length > 1
         ? _upperOnlyDays(usual)
         : usual;
     final priorities = parsePriorityMuscles(profile.priorityMuscles);
@@ -785,6 +819,38 @@ class SplitPlanner {
 
     for (var dayIndex = 0; dayIndex < blueprints.length; dayIndex++) {
       final bp = blueprints[dayIndex];
+      final isUpperDay = dayIndex.isEven == startsWithUpper;
+      final regionExercises = isUpperDay ? upperExercises : lowerExercises;
+      var dayPool = alternateUpperLower ? regionExercises : pool;
+      final groups = <MuscleGroupKey>[];
+      if (twoGroupsPerDay) {
+        // Elegir grupos con ejercicios propios, reservando espacio para ambos.
+        Set<MuscleGroupKey> distinctGroups(List<WorkoutExercise> exercises) => {
+          for (final e in exercises)
+            if (primaryMuscleKeys(e).length == 1) primaryMuscleKeys(e).single,
+        };
+        final regionalGroups = distinctGroups(regionExercises);
+        final candidates = alternateUpperLower || regionalGroups.length >= 2
+            ? regionalGroups : distinctGroups(compatibleStrength);
+        final ranked = candidates.toList()..sort((a, b) {
+          final aVolume = weeklyEffectiveSets[a] ?? 0;
+          final bVolume = weeklyEffectiveSets[b] ?? 0;
+          final volume = aVolume.compareTo(bVolume);
+          if (volume != 0) return volume;
+          final priority = (priorities.contains(b) ? 1 : 0) - (priorities.contains(a) ? 1 : 0);
+          return priority == 0 ? a.index.compareTo(b.index) : priority;
+        });
+        if (ranked.length < 2) {
+          throw StateError('Para el día ${dayIndex + 1} no encontré dos grupos musculares con ejercicios compatibles. Revisá el equipo y las limitaciones de esa sesión con tu entrenador.');
+        }
+        // Si ese tren solo tiene un grupo, combinarlo cuando se pidió dos
+        // músculos por día sin exigir una división estricta de los trenes.
+        if (regionalGroups.length == 1) groups.add(regionalGroups.single);
+        groups.addAll(ranked.where((m) => !groups.contains(m)).take(2 - groups.length).toList());
+        dayPool = (alternateUpperLower ? regionExercises : compatibleStrength)
+            .where((e) => primaryMuscleKeys(e).isNotEmpty &&
+                primaryMuscleKeys(e).every(groups.contains)).toList();
+      }
       final previousIds = days.isEmpty
           ? const <String>{}
           : days.last.exercises.map((e) => e.stableId).toSet();
@@ -838,7 +904,7 @@ class SplitPlanner {
         return true;
       }
 
-      if (bp.isRecoveryDay) {
+      if (bp.isRecoveryDay && !structured) {
         final recoveryDay = _buildRecoveryDay(
           dayNumber: dayIndex + 1,
           blueprint: bp,
@@ -873,7 +939,7 @@ class SplitPlanner {
       final dayWarmup = PrescriptionEngine.buildWarmup(
         profile: profile,
         personalization: personalization,
-        regionMuscles: bp.regionMuscles,
+        regionMuscles: groups.isNotEmpty ? groups.toSet() : bp.regionMuscles,
         isRecoveryDay: false,
         hasHighFatiguePotential: personalization.maxHighFatiguePerDay > 0,
       );
@@ -907,7 +973,7 @@ class SplitPlanner {
       ];
 
       // Intercalar accesorios confirmados sin inventar dos jornadas de pierna.
-      if (mixed) {
+      if (mixed && !structured) {
         final slots = limitedLower.map(classifySlot).toSet().toList();
         if (dayIndex % 2 == 0 || slots.length > 1) {
           final slot = slots[dayIndex % slots.length];
@@ -930,7 +996,7 @@ class SplitPlanner {
       }
 
       // Añadir cardio opcional al final de la selección (nunca desplaza fuerza).
-      final hasCardioInPool = pool.any((e) => e.type == 'cardio');
+      final hasCardioInPool = dayPool.any((e) => e.type == 'cardio');
       final shouldTryCardio =
           hasCardioInPool &&
           personalization.includeCardioForDay(
@@ -950,7 +1016,8 @@ class SplitPlanner {
                       ? maxExercisesPerDay - 1
                       : maxExercisesPerDay))
           : maxExercisesPerDay;
-      final maxTotalItems = (shouldTryCardio && beginner)
+      final lightDay = structured && blueprints.length == 7 && dayIndex == 6;
+      final maxTotalItems = lightDay ? 3 : (shouldTryCardio && beginner)
           ? maxExercisesPerDay + 1
           : maxExercisesPerDay;
 
@@ -1045,7 +1112,7 @@ class SplitPlanner {
         priorities: priorities,
         volumeTargets: volumeTargets,
         weeklyEffectiveSoFar: weeklyEffectiveSets,
-        setsOverride: confirmedIds.contains(e.id)
+        setsOverride: lightDay || confirmedIds.contains(e.id)
             ? (setsOverride ?? 2).clamp(1, 2)
             : setsOverride,
         cardioMinutesOverride: cardioMinutesOverride,
@@ -1121,13 +1188,27 @@ class SplitPlanner {
         if (isCoreSlot) matchedCoreSlots++;
       }
 
+      for (final group in groups) {
+        final choices = dayPool.where((e) =>
+            primaryMuscleKeys(e).length == 1 && primaryMuscleKeys(e).contains(group)).toList()
+          ..sort((a, b) => scoreCandidate(b, null, seedOffset: dayIndex)
+              .compareTo(scoreCandidate(a, null, seedOffset: dayIndex)));
+        for (final e in choices) {
+          final prescribed = prescribe(e, setsOverride: 2);
+          if (canAdd(prescribed, enforceFamily: true, enforceFatigue: true, enforceMuscleCap: true)) {
+            addExercise(prescribed, isCoreSlot: true);
+            break;
+          }
+        }
+      }
+
       // 2. Rellenar ranuras del blueprint con anti-redundancia y límites de fatiga.
       for (var s = 0; s < daySlots.length; s++) {
         final spec = daySlots[s];
         final isCardioSlot =
             spec.accepted.length == 1 &&
             spec.accepted.contains(MovementSlot.cardio);
-        final candidates = pool.where((e) => spec.matches(classifySlot(e))).toList()
+        final candidates = dayPool.where((e) => spec.matches(classifySlot(e))).toList()
           ..sort(
             (a, b) => scoreCandidate(b, spec, seedOffset: dayIndex + s)
                 .compareTo(scoreCandidate(a, spec, seedOffset: dayIndex + s)),
@@ -1179,10 +1260,10 @@ class SplitPlanner {
       }
 
       // 3. Respaldo si las limitaciones o un catálogo pequeño dejaron la sesión muy corta.
-      final hasNonCardioInPool = pool.any((e) => e.type != 'cardio');
+      final hasNonCardioInPool = dayPool.any((e) => e.type != 'cardio');
       final fallbackTarget = beginner ? 3 : 4;
       if (selected.length < fallbackTarget) {
-        final fallback = List<WorkoutExercise>.of(pool)
+        final fallback = List<WorkoutExercise>.of(dayPool)
           ..sort((a, b) {
             final aStrength = a.type != 'cardio';
             final bStrength = b.type != 'cardio';
@@ -1229,7 +1310,7 @@ class SplitPlanner {
 
       // Degradación controlada extrema (solo para catálogos mínimos inyectados).
       if (selected.length < 2) {
-        final lastResort = List<WorkoutExercise>.of(pool)
+        final lastResort = List<WorkoutExercise>.of(dayPool)
           ..sort((a, b) {
             final aStrength = a.type != 'cardio';
             final bStrength = b.type != 'cardio';
@@ -1257,7 +1338,7 @@ class SplitPlanner {
       }
 
       // Evitar exactamente el mismo conjunto de ejercicios que el día anterior.
-      if (previousIds.isNotEmpty &&
+      if (!structured && previousIds.isNotEmpty &&
           selected.length > 1 &&
           selected.map((e) => e.stableId).toSet().length == previousIds.length &&
           selected.every((e) => previousIds.contains(e.stableId))) {
@@ -1339,12 +1420,23 @@ class SplitPlanner {
           profile.limitations.trim().isNotEmpty &&
           totalCoreSlots > 0 &&
           matchedCoreSlots == 0;
-      final title = neck ? 'Sesión adaptada ${dayIndex + 1}' : useAdaptedTitle
+      if (twoGroupsPerDay && selected.expand(primaryMuscleKeys).toSet().length != 2) {
+        throw StateError('El día ${dayIndex + 1} no admite dos grupos con tus minutos y tus limitaciones actuales.');
+      }
+      final title = alternateUpperLower
+          ? (isUpperDay ? 'Tren superior' : 'Tren inferior')
+          : twoGroupsPerDay ? 'Día ${dayIndex + 1}'
+          : neck ? 'Sesión adaptada ${dayIndex + 1}' : useAdaptedTitle
           ? 'Sesión adaptada ${dayIndex + 1}'
           : bp.title;
       final baseFocus = useAdaptedTitle ? profile.goal : bp.focus;
       final accessories = selected.where((e) => kneeOptions.containsKey(e.id));
-      final focus = neck
+      final focusedMuscles = structured
+          ? selected.expand(primaryMuscleKeys).toSet().map(muscleLabel).join(' y ')
+          : '';
+      final focus = structured
+          ? (lightDay ? '$focusedMuscles · carga ligera' : focusedMuscles)
+          : neck
           ? selected.expand((e) => e.primaryMuscles).toSet().join(' · ')
           : mixed && accessories.isNotEmpty
           ? [baseFocus, ...accessories.expand((e) => e.primaryMuscles).toSet()].join(' · ')
@@ -1385,7 +1477,9 @@ class SplitPlanner {
     }
 
     final plan = WorkoutPlan(
-      name: neck ? 'Rutina de movimientos confirmados' : upperOnly ? partialUpperName : mixed ? 'Rutina con tren inferior adaptado' : 'Rutina personalizada inicial',
+      name: alternateUpperLower ? 'Rutina de tren superior e inferior'
+          : twoGroupsPerDay ? 'Rutina de dos grupos musculares por día'
+          : neck ? 'Rutina de movimientos confirmados' : upperOnly ? partialUpperName : mixed ? 'Rutina con tren inferior adaptado' : 'Rutina personalizada inicial',
       goal: profile.goal,
       createdAt: now,
       startDate: now,
@@ -1393,14 +1487,18 @@ class SplitPlanner {
       plannedMinutes: profile.minutesPerSession,
       source: 'rules',
       isDemo: false,
-      changeReason: neck
+      changeReason: structured
+          ? 'Distribución solicitada en el chat con ejercicios compatibles con tu evaluación.'
+          : neck
           ? 'Selección limitada a los movimientos confirmados para cuello y compatibles con las demás zonas.'
           : mixed
           ? 'Tren inferior limitado a los movimientos confirmados en tu evaluación.'
           : upperOnly
           ? 'Tren superior adaptado a tu evaluación · ${days.length} ${days.length == 1 ? "día" : "días"}'
           : personalization.buildChangeReason(splitType),
-      recoveryNotes: neck || mixed
+      recoveryNotes: structured
+          ? 'Dejá tiempo de recuperación entre sesiones que trabajan los mismos grupos musculares.'
+          : neck || mixed
           ? 'Si aparece dolor, detené el ejercicio y revisá la evaluación con un profesional.'
           : upperOnly
           ? partialUpperRecovery

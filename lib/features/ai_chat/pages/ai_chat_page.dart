@@ -315,7 +315,12 @@ class _AiChatPageState extends State<AiChatPage> {
     }
   }
 
-  Future<void> localProposal() async {
+  Future<void> localProposal({
+    bool twoGroupsPerDay = false,
+    bool alternateUpperLower = false,
+    bool startsWithUpper = true,
+    int? requestedDays,
+  }) async {
     if (working || loading) return;
     setState(() => working = true);
     try {
@@ -352,9 +357,16 @@ class _AiChatPageState extends State<AiChatPage> {
           : (blockAssessment.completedWeeks >= current!.totalWeeks
                 ? 1
                 : blockAssessment.currentWeek);
-      final plan = DemoWorkoutGenerator()
-          .generate(profile, history: history)
-          .copyWith(
+      final customLayout = twoGroupsPerDay || alternateUpperLower;
+      final plannedProfile = requestedDays == null
+          ? profile : profile.copyWith(daysPerWeek: requestedDays);
+      final draft = customLayout
+          ? SplitPlanner().generate(
+              plannedProfile, history: history, twoGroupsPerDay: twoGroupsPerDay,
+              alternateUpperLower: alternateUpperLower, startsWithUpper: startsWithUpper,
+            )
+          : DemoWorkoutGenerator().generate(profile, history: history);
+      final plan = draft.copyWith(
             id: current?.id,
             version: (current?.version ?? 0) + 1,
             block: nextBlock,
@@ -362,16 +374,22 @@ class _AiChatPageState extends State<AiChatPage> {
           );
       final notice = SplitPlanner.coverageNotice(plan, profile);
       final midBlockNote =
-          current != null &&
+          !customLayout && current != null &&
               const WorkoutQualityValidator(ExerciseCatalog.exercises).evaluate(current, profile: profile).isValid &&
               blockAssessment != null &&
               blockAssessment.shouldKeepRoutine &&
               blockAssessment.completedWeeks < current.totalWeeks
           ? ' Nota: sigues en la semana ${blockAssessment.currentWeek} del bloque ${current.block}; si no necesitas cambios grandes, conviene sostener la misma rutina para medir progreso real.'
           : '';
+      final shortLegDay = alternateUpperLower && plan.days.any(
+        (day) => day.title == 'Tren inferior' && day.exercises.length == 1,
+      );
+      final adjustedDayNote = shortLegDay
+          ? ' Hay una jornada de tren inferior de un solo ejercicio porque es lo que permite tu evaluación.'
+          : '';
       final response = AiChatResponse(
         reply:
-            'Propuesta de rutina adaptada a tu evaluación. Revisa los días y ejercicios antes de aplicar.${notice == null ? '' : ' $notice'}$midBlockNote',
+            'Propuesta de rutina adaptada a tu evaluación. Revisa los días y ejercicios antes de aplicar.${notice == null ? '' : ' $notice'}$adjustedDayNote$midBlockNote',
         action: AiWorkoutAction(
           type: isNew
               ? AiActionType.proposeWorkout
@@ -386,7 +404,7 @@ class _AiChatPageState extends State<AiChatPage> {
             response.action,
             current: current,
             profile: profile,
-            expectedDays: profile.daysPerWeek,
+            expectedDays: plannedProfile.daysPerWeek,
           );
       if (issues.isNotEmpty) {
         addMessage(
@@ -401,12 +419,17 @@ class _AiChatPageState extends State<AiChatPage> {
             _ChatMessage(
               response.reply,
               response: response,
-              expectedDays: profile.daysPerWeek,
+              expectedDays: plannedProfile.daysPerWeek,
             ),
           ),
         );
       }
       await persist();
+    } on StateError catch (error) {
+      if (mounted) {
+        addMessage(error.message.toString());
+        await persist();
+      }
     } catch (_) {
       if (mounted) {
         addMessage(
@@ -1487,7 +1510,23 @@ class _AiChatPageState extends State<AiChatPage> {
         await persist();
         return;
       }
-      if (await profileStore.needsReview()) {
+      final review = await profileStore.needsReview();
+      final correction = normalized(text).replaceAll(RegExp(r'[.,!¿?]'), '').trim();
+      const confirmTest = 'confirmo que fue una prueba y no tengo dolor';
+      if (review && correction == confirmTest &&
+          messages.length >= 2 &&
+          messages[messages.length - 2].text.contains('Confirmo que fue una prueba y no tengo dolor')) {
+        await profileStore.dismissTestReview();
+        addMessage('Listo, quedó retirado el aviso de prueba del chat. Podés volver a pedir un ajuste usando las limitaciones de tu evaluación.');
+        await persist();
+        return;
+      }
+      if (review && RegExp(r'\b(era mentira|fue una prueba|era (?:una )?prueba|estaba probando|me equivoque|olvidalo)\b').hasMatch(correction)) {
+        addMessage('Si el reporte de dolor fue solo una prueba, escribí «Confirmo que fue una prueba y no tengo dolor». Si sí sentiste dolor, actualizá tus limitaciones en Editar evaluación.');
+        await persist();
+        return;
+      }
+      if (review) {
         addMessage(
           'Actualizá tus limitaciones en Editar evaluación antes de continuar.',
         );
@@ -1667,7 +1706,36 @@ class _AiChatPageState extends State<AiChatPage> {
         }
       }
 
+      final layoutText = normalized(text);
+      final upper = RegExp(r'\b(tren superior|torso)\b').firstMatch(layoutText);
+      final lower = RegExp(r'\b(tren inferior|piernas?)\b').firstMatch(layoutText);
+      final wantsAlternation = upper != null && lower != null &&
+          RegExp(r'\b(altern\w*|primer(?:o|a)?|segund[oa]|dia\s*[12]|descansar|separ\w*)\b').hasMatch(layoutText);
+      final wantsTwoGroups = RegExp(r'\b(?:2|dos)\s+(?:grupos musculares|musculos)\s+(?:por|cada|al|en cada)\s+dia\b').hasMatch(layoutText) ||
+          RegExp(r'\b(?:2|dos)\s+(?:grupos musculares|musculos)\s+por\s+sesion\b').hasMatch(layoutText);
       final isChangeRequest = _isRoutineChangeRequest(text);
+      final asksLayout = isChangeRequest || RegExp(r'\b(quiero|gustaria|altern\w*|deja\w*)\b').hasMatch(layoutText);
+      if (asksLayout && (wantsAlternation || wantsTwoGroups) &&
+          !RegExp(r'\b(?:no quiero|evita)\s+altern\w*\b').hasMatch(layoutText)) {
+        if (training == null) {
+          addMessage('Completá tu evaluación para crear una rutina con esa distribución.');
+          await persist();
+          return;
+        }
+        if (days != null && days > training.daysPerWeek) {
+          addMessage('Pediste $days días y tu evaluación permite ${training.daysPerWeek}. Ajustá la disponibilidad o pedí la distribución en menos días.');
+          await persist();
+          return;
+        }
+        setState(() => working = false);
+        await localProposal(
+          twoGroupsPerDay: wantsTwoGroups,
+          alternateUpperLower: wantsAlternation,
+          startsWithUpper: !wantsAlternation || upper.start < lower.start,
+          requestedDays: days,
+        );
+        return;
+      }
       final singleMuscleExclusive = _isExclusiveSingleMuscleRequest(text);
       final requestedDays = days;
       final focusMuscles = _extractRequestedFocus(text, previousUserTexts);
