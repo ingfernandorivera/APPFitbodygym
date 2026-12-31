@@ -133,7 +133,11 @@ class _TrainingAssessmentPageState extends State<TrainingAssessmentPage> {
         if (spec.options.isEmpty && spec.key != 'bodyFatEstimate') {
           controllers[spec.key]?.dispose();
           controllers[spec.key] = TextEditingController(
-            text: answers[spec.key] as String? ?? '',
+            text: spec.key == 'limitations'
+                ? (answers[spec.key] as String? ?? '').split(RegExp(r'[,;\n]+'))
+                    .where((v) => !movementTagOwners.containsKey(normalized(v.trim())))
+                    .map((v) => v.trim()).join(', ')
+                : answers[spec.key] as String? ?? '',
           );
         }
       }
@@ -186,6 +190,58 @@ class _TrainingAssessmentPageState extends State<TrainingAssessmentPage> {
       }
     });
     return pending;
+  }
+
+  void _updateLimitations(String text, {String? tag, bool checked = false}) {
+    final zones = limitationParts(text);
+    final previous = limitationParts(answers['limitations']?.toString() ?? '');
+    final tags = <String>[];
+    for (final entry in movementOptions.entries) {
+      if (!zones.contains(normalized(entry.key))) continue;
+      for (final label in entry.value.values) {
+        final token = movementTag(entry.key, label);
+        if (tag == token ? checked : previous.contains(normalized(token))) {
+          tags.add(token);
+        }
+      }
+    }
+    change('limitations', [text, ...tags].join(', '));
+  }
+
+  Widget _confirmedOptions() {
+    final parts = limitationParts(answers['limitations']?.toString() ?? '');
+    final zones = movementOptions.keys.where((z) => parts.contains(normalized(z))).toList();
+    if (zones.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 12),
+        const Text('Ejercicios que tolerás sin dolor', style: TextStyle(fontWeight: FontWeight.bold)),
+        const Text(
+          'Marcá solo los que ya revisaste con tu médico o fisioterapeuta. Si un ejercicio aparece en varias zonas, confirmalo en cada una. Las demás limitaciones siguen vigentes.',
+          style: TextStyle(fontSize: 13, color: AppColors.textMuted),
+        ),
+        for (final zone in zones) ...[
+          const SizedBox(height: 12),
+          Text(zone, style: const TextStyle(fontWeight: FontWeight.w700)),
+          if (zone == 'Cuello')
+            const Text('Solo se considerarán los ejercicios confirmados para cuello. Si son insuficientes, pedí una revisión profesional.'),
+          for (final label in movementOptions[zone]!.values)
+            CheckboxListTile(
+              key: ValueKey(movementTag(zone, label)),
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              title: Text(label),
+              value: parts.contains(normalized(movementTag(zone, label))),
+              onChanged: (checked) => _updateLimitations(
+                controllers['limitations']!.text,
+                tag: movementTag(zone, label), checked: checked == true,
+              ),
+            ),
+        ],
+      ],
+    );
   }
 
   void change(String key, dynamic value) {
@@ -651,7 +707,9 @@ class _TrainingAssessmentPageState extends State<TrainingAssessmentPage> {
           textInputAction: numeric
               ? TextInputAction.done
               : TextInputAction.newline,
-          onChanged: (value) => change(current.key, value),
+          onChanged: (value) => current.key == 'limitations'
+              ? _updateLimitations(value)
+              : change(current.key, value),
           validator: (_) => validateStep(current),
           decoration: InputDecoration(
             labelText: current.optional
@@ -700,54 +758,14 @@ class _TrainingAssessmentPageState extends State<TrainingAssessmentPage> {
                         ? suggestion
                         : '$currentText, $suggestion';
                     controllers['limitations']?.text = newText;
-                    change('limitations', newText);
+                    _updateLimitations(newText);
                   },
                 ),
             ],
           ),
-          if (normalized(answers['limitations']?.toString() ?? '')
-              .split(RegExp(r'[,;\n]+')).any((v) => v.trim() == 'rodilla sensible')) ...[
-            const SizedBox(height: 12),
-            const Text('Ejercicios que tolerás sin dolor', style: TextStyle(fontWeight: FontWeight.bold)),
-            const Text(
-              'Marcá solo los que ya revisaste con tu médico o fisioterapeuta. Si tenés dudas o dolor, dejalos sin marcar. Las demás limitaciones siguen vigentes.',
-              style: TextStyle(fontSize: 13, color: AppColors.textMuted),
-            ),
-            for (final label in kneeOptions.values)
-              CheckboxListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                controlAffinity: ListTileControlAffinity.leading,
-                title: Text(label),
-                value: normalized(controllers['limitations']!.text)
-                    .split(RegExp(r'[,;\n]+')).any((v) => v.trim() == normalized(kneeTag(label))),
-                onChanged: (checked) {
-                  final controller = controllers['limitations']!;
-                  final parts = controller.text.split(RegExp(r'[,;\n]+'))
-                      .map((v) => v.trim()).where((v) => v.isNotEmpty &&
-                          normalized(v) != normalized(kneeTag(label))).toList();
-                  if (checked == true) parts.add(kneeTag(label));
-                  final next = parts.join(', ');
-                  if (next.length > 600) {
-                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                      content: Text('Resumí el texto antes de agregar otro ejercicio.'),
-                    ));
-                    return;
-                  }
-                  controller.text = next;
-                  change('limitations', next);
-                },
-              ),
-          ],
-          if (RegExp(
-            r'\b(cuello|cervical\w*)\b',
-          ).hasMatch(normalized(answers['limitations']?.toString() ?? '')))
-            const Padding(
-              padding: EdgeInsets.only(top: 8),
-              child: Text(
-                'Podés guardar tu evaluación. Para una molestia de cuello, el entrenador debe revisar tu rutina antes de que puedas iniciarla.',
-              ),
-            ),
+          _confirmedOptions(),
+          if (normalized(answers['limitations']?.toString() ?? '').contains('cervical'))
+            const Text('Para molestias cervicales, pedí una revisión profesional antes de entrenar.'),
         ] else if (presets.isNotEmpty) ...[
           const SizedBox(height: 10),
           const Text(

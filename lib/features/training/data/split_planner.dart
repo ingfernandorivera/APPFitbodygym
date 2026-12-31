@@ -716,6 +716,13 @@ class SplitPlanner {
     final splitType = selectSplitType(profile);
     final usual = _blueprintsFor(splitType);
     final available = pool.expand(primaryMuscleKeys).toSet();
+    final parts = limitationParts(profile.limitations);
+    final confirmedIds = {
+      for (final zone in parts)
+        for (final item in optionsByZone[zone]?.entries ?? const <MapEntry<String, String>>[])
+          if (parts.contains(item.value)) item.key,
+    };
+    final neck = parts.contains('cuello');
     final limitedLower = pool.where((e) => kneeOptions.containsKey(e.id)).toList();
     final mixed = normalized(profile.limitations).contains('rodilla sensible') &&
         limitedLower.isNotEmpty && available.contains(MuscleGroupKey.pecho) &&
@@ -1038,7 +1045,7 @@ class SplitPlanner {
         priorities: priorities,
         volumeTargets: volumeTargets,
         weeklyEffectiveSoFar: weeklyEffectiveSets,
-        setsOverride: mixed && kneeOptions.containsKey(e.id)
+        setsOverride: confirmedIds.contains(e.id)
             ? (setsOverride ?? 2).clamp(1, 2)
             : setsOverride,
         cardioMinutesOverride: cardioMinutesOverride,
@@ -1332,12 +1339,14 @@ class SplitPlanner {
           profile.limitations.trim().isNotEmpty &&
           totalCoreSlots > 0 &&
           matchedCoreSlots == 0;
-      final title = useAdaptedTitle
+      final title = neck ? 'Sesión adaptada ${dayIndex + 1}' : useAdaptedTitle
           ? 'Sesión adaptada ${dayIndex + 1}'
           : bp.title;
       final baseFocus = useAdaptedTitle ? profile.goal : bp.focus;
       final accessories = selected.where((e) => kneeOptions.containsKey(e.id));
-      final focus = mixed && accessories.isNotEmpty
+      final focus = neck
+          ? selected.expand((e) => e.primaryMuscles).toSet().join(' · ')
+          : mixed && accessories.isNotEmpty
           ? [baseFocus, ...accessories.expand((e) => e.primaryMuscles).toSet()].join(' · ')
           : baseFocus;
 
@@ -1376,7 +1385,7 @@ class SplitPlanner {
     }
 
     final plan = WorkoutPlan(
-      name: upperOnly ? partialUpperName : mixed ? 'Rutina con tren inferior adaptado' : 'Rutina personalizada inicial',
+      name: neck ? 'Rutina de movimientos confirmados' : upperOnly ? partialUpperName : mixed ? 'Rutina con tren inferior adaptado' : 'Rutina personalizada inicial',
       goal: profile.goal,
       createdAt: now,
       startDate: now,
@@ -1384,12 +1393,14 @@ class SplitPlanner {
       plannedMinutes: profile.minutesPerSession,
       source: 'rules',
       isDemo: false,
-      changeReason: mixed
+      changeReason: neck
+          ? 'Selección limitada a los movimientos confirmados para cuello y compatibles con las demás zonas.'
+          : mixed
           ? 'Tren inferior limitado a los movimientos confirmados en tu evaluación.'
           : upperOnly
           ? 'Tren superior adaptado a tu evaluación · ${days.length} ${days.length == 1 ? "día" : "días"}'
           : personalization.buildChangeReason(splitType),
-      recoveryNotes: mixed
+      recoveryNotes: neck || mixed
           ? 'Si aparece dolor, detené el ejercicio y revisá la evaluación con un profesional.'
           : upperOnly
           ? partialUpperRecovery

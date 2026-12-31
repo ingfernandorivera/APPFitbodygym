@@ -40,6 +40,55 @@ const kneeOptions = {
 
 String kneeTag(String label) => 'Tolerado: $label';
 
+const movementOptions = <String, Map<String, String>>{
+  'Rodilla sensible': kneeOptions,
+  'Espalda baja': {
+    'seated_row': 'Remo sentado en polea',
+    'pallof_press': 'Press Pallof',
+    'cable_glute_kickback': 'Patada de glúteo en polea',
+  },
+  'Hombro sensible': {
+    'seated_row': 'Remo sentado en polea',
+    'preacher_curl_machine': 'Curl predicador bilateral en máquina',
+    'tricep_extension_machine': 'Extensión de tríceps en máquina',
+  },
+  'Cuello': {
+    'leg_curl': 'Curl femoral',
+    'leg_extension_bilateral': 'Extensión de cuádriceps bilateral',
+    'seated_hip_abduction_machine': 'Abducción sentada en máquina',
+    'leg_press_calf_raise': 'Elevación de talones en prensa',
+    'preacher_curl_machine': 'Curl predicador bilateral en máquina',
+    'tricep_extension_machine': 'Extensión de tríceps en máquina',
+  },
+  'Muñeca': {
+    'seated_row': 'Remo sentado en polea',
+    'preacher_curl_machine': 'Curl predicador bilateral en máquina',
+    'tricep_extension_machine': 'Extensión de tríceps en máquina',
+    'pallof_press': 'Press Pallof',
+  },
+};
+
+String movementTag(String zone, String label) => zone == 'Rodilla sensible'
+    ? kneeTag(label)
+    : 'Tolerado $zone: $label';
+
+final movementTagOwners = {
+  for (final entry in movementOptions.entries)
+    for (final label in entry.value.values)
+      normalized(movementTag(entry.key, label)): normalized(entry.key),
+};
+
+Set<String> limitationParts(String raw) => normalized(raw)
+    .split(RegExp(r'[,;\n]+')).map((s) => s.trim()).toSet();
+
+final optionsByZone = {
+  for (final entry in movementOptions.entries)
+    normalized(entry.key): {
+      for (final item in entry.value.entries)
+        item.key: normalized(movementTag(entry.key, item.value)),
+    },
+};
+
 bool _isSquat(WorkoutExercise e) =>
     normalized(e.name).contains('sentadilla') ||
     RegExp(r'(^|_)squat($|_)').hasMatch(e.id) && !e.id.contains('calf');
@@ -131,11 +180,19 @@ bool allowedExercise(WorkoutExercise e, TrainingProfile profile) {
       ).hasMatch(pattern) ||
       RegExp('pierna|glute|cuadriceps|pantorrilla|isquio').hasMatch(muscles);
   if (!noLimitation(limitations)) {
-    for (final raw in limitations.split(RegExp(r'[,;\n]+'))) {
-      final part = raw.trim();
+    final parts = limitationParts(limitations);
+    for (final part in parts) {
       if (noLimitation(part)) continue;
-      if (kneeOptions.values.any((label) => normalized(kneeTag(label)) == part)) {
-        if (!limitations.split(RegExp(r'[,;\n]+')).any((v) => v.trim() == 'rodilla sensible')) return false;
+      final owner = movementTagOwners[part];
+      if (owner != null) {
+        if (!parts.contains(owner)) return false;
+        continue;
+      }
+      if (part.startsWith('tolerado ')) return false;
+      // Una confirmación solo resuelve su zona. Seguir comprobando el resto.
+      final requiredTag = optionsByZone[part]?[e.id];
+      if (requiredTag != null || part == 'cuello') {
+        if (requiredTag == null || !parts.contains(requiredTag)) return false;
         continue;
       }
       if (RegExp(r'^(?:no puedo (?:hacer|realizar)|evitar|sin) (?:las )?sentadillas?[.!]?$').hasMatch(part)) {

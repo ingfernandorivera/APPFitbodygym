@@ -137,6 +137,17 @@ export async function runContractTests(
     }
     testAssert(available({...profile, limitations, preferences:'sin máquinas'}).includes(id), false);
   }
+  const rowZones = ['Espalda baja', 'Hombro sensible', 'Muñeca'];
+  const approvedRow = rowZones.map(zone => 'Tolerado ' + zone + ': Remo sentado en polea');
+  const listFor = (...parts) => available({...profile, limitations:parts.join(', ')});
+  for (let mask = 0; mask < 8; mask++) {
+    testAssert(listFor(...rowZones, ...approvedRow.filter((_,i) => mask & (1<<i))).includes('seated_row'), mask === 7);
+  }
+  testAssert(listFor(...rowZones, ...approvedRow, 'Codo').includes('seated_row'), false);
+  testAssert(listFor('Cuello').length, 0);
+  testAssert(listFor('Cuello','Tolerado Cuello: Curl femoral').join(), 'leg_curl');
+  testAssert(listFor('Cuello','Tolerado Cuello: Curl femoral','Rodilla sensible').length, 0);
+  testAssert(listFor('Cuello','Tolerado Cuello: Curl femoral','Cirugía cervical').length, 0);
   const wrist = available({...profile, limitations:'Muñeca'});
   testAssert(wrist.length > 0, true);
   testAssert(wrist.join(), available({...profile, limitations:'Muneca'}).join());

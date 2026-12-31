@@ -35,7 +35,10 @@ void main() {
         limitations: '${base.limitations}, ${kneeTag(entry.value)}',
       );
       expect(allowedExercise(ex, base), isFalse);
-      expect(allowedExercise(ex, base.copyWith(limitations: kneeTag(entry.value))), isFalse);
+      expect(
+        allowedExercise(ex, base.copyWith(limitations: kneeTag(entry.value))),
+        isFalse,
+      );
       expect(allowedExercise(ex, p), isTrue);
       for (final other in kneeOptions.keys.where((id) => id != entry.key)) {
         expect(allowedExercise(ExerciseCatalog.byId(other), p), isFalse);
@@ -101,6 +104,123 @@ void main() {
       }
     }
   });
+  test('Selección por zona y conflicto entre tres limitaciones', () {
+    for (final zone in movementOptions.entries) {
+      for (final entry in zone.value.entries) {
+        final ex = ExerciseCatalog.byId(entry.key);
+        final tag = movementTag(zone.key, entry.value);
+        final plain = base.copyWith(limitations: zone.key);
+        expect(allowedExercise(ex, plain), isFalse, reason: tag);
+        final accepted = base.copyWith(limitations: '${zone.key}, $tag');
+        expect(allowedExercise(ex, accepted), isTrue, reason: tag);
+        expect(
+          allowedExercise(
+            ex,
+            accepted.copyWith(limitations: '${accepted.limitations}, Cirugía'),
+          ),
+          isFalse,
+        );
+      }
+    }
+    const zones = ['Espalda baja', 'Muñeca', 'Hombro sensible'];
+    for (var mask = 0; mask < 8; mask++) {
+      final limitations = [
+        ...zones,
+        for (var i = 0; i < 3; i++)
+          if (mask & (1 << i) != 0)
+            movementTag(zones[i], 'Remo sentado en polea'),
+      ].join(', ');
+      expect(
+        allowedExercise(
+          ExerciseCatalog.byId('seated_row'),
+          base.copyWith(limitations: limitations),
+        ),
+        mask == 7,
+      );
+    }
+    final approved = movementOptions['Cuello']!.values.map(
+      (v) => movementTag('Cuello', v),
+    );
+    final neck = base.copyWith(
+      limitations: ['Cuello', ...approved].join(', '),
+      daysPerWeek: 3,
+    );
+    final plan = DemoWorkoutGenerator().generate(neck);
+    expect(
+      plan.days
+          .expand((d) => d.exercises)
+          .every((e) => movementOptions['Cuello']!.containsKey(e.id)),
+      isTrue,
+    );
+    expect(
+      allowedExercise(
+        ExerciseCatalog.byId('leg_curl'),
+        neck.copyWith(limitations: '${neck.limitations}, Rodilla sensible'),
+      ),
+      isFalse,
+    );
+  });
+  testWidgets('Guarda confirmaciones independientes para las cinco zonas', (
+    tester,
+  ) async {
+    final labels = movementOptions.keys.toList();
+    const id = 'nuevo-qa';
+    final store = TrainingProfileStore(storageUserId: id);
+    final step = assessmentSteps.indexWhere((s) => s.key == 'limitations');
+    await store.saveDraft({
+      'version': 1,
+      'step': step,
+      'answers': {
+        ...completeAnswers(),
+        'limitations': labels.join(', '),
+        'experience': 'Intermedio',
+        'goal': 'Ganar masa muscular',
+        'priorityMuscles': <String>[],
+        'daysPerWeek': '4',
+      },
+    });
+    await tester.binding.setSurfaceSize(const Size(520, 1300));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      app(
+        Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => TrainingAssessmentPage(store: store),
+                ),
+              ),
+              child: const Text('Abrir'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Abrir'));
+    await tester.pumpAndSettle();
+    for (final zone in labels) {
+      final label = movementOptions[zone]!.values.first;
+      final finder = find.byKey(ValueKey(movementTag(zone, label)));
+      expect(tester.widget<CheckboxListTile>(finder).value, isFalse);
+      await tapVisible(tester, finder);
+      expect(tester.widget<CheckboxListTile>(finder).value, isTrue);
+    }
+    for (int i = step; i < assessmentSteps.length - 1; i++) {
+      await tapVisible(tester, find.text('Continuar'));
+    }
+    await tapVisible(tester, find.text('Guardar mi evaluación'));
+    final profile = (await store.load())!;
+    for (final zone in labels) {
+      expect(
+        profile.limitations,
+        contains(movementTag(zone, movementOptions[zone]!.values.first)),
+      );
+    }
+    expect(allowedExercise(ExerciseCatalog.byId('leg_curl'), profile), isFalse);
+  });
+
   testWidgets(
     'La evaluación permite confirmar y quitar ejercicios sin habilitar el resto',
     (tester) async {

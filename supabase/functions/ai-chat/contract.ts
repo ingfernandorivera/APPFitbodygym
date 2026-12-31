@@ -100,6 +100,33 @@ export function isPainReport(value: unknown): boolean {
   return /\b(duele\w*|duelen|me duele|me dolio|esguince|desgarro|no puedo levantar|no puedo mover|no puedo cargar|me operaron|dolor\w*|molest\w*|lesion\w*|lastim\w*|pinchazo\w*|operad\w*|cirugia|fractura\w*|tendinitis|hernia\w*|inflam\w*|no puedo hacer|tengo prohibido)\b/.test(cleaned);
 }
 
+const zoneOptions: Record<string, Record<string, string>> = {
+  "espalda baja": {
+    "seated_row": "tolerado espalda baja: remo sentado en polea",
+    "pallof_press": "tolerado espalda baja: press pallof",
+    "cable_glute_kickback": "tolerado espalda baja: patada de gluteo en polea"
+  },
+  "hombro sensible": {
+    "seated_row": "tolerado hombro sensible: remo sentado en polea",
+    "preacher_curl_machine": "tolerado hombro sensible: curl predicador bilateral en maquina",
+    "tricep_extension_machine": "tolerado hombro sensible: extension de triceps en maquina"
+  },
+  "cuello": {
+    "leg_curl": "tolerado cuello: curl femoral",
+    "leg_extension_bilateral": "tolerado cuello: extension de cuadriceps bilateral",
+    "seated_hip_abduction_machine": "tolerado cuello: abduccion sentada en maquina",
+    "leg_press_calf_raise": "tolerado cuello: elevacion de talones en prensa",
+    "preacher_curl_machine": "tolerado cuello: curl predicador bilateral en maquina",
+    "tricep_extension_machine": "tolerado cuello: extension de triceps en maquina"
+  },
+  "muneca": {
+    "seated_row": "tolerado muneca: remo sentado en polea",
+    "preacher_curl_machine": "tolerado muneca: curl predicador bilateral en maquina",
+    "tricep_extension_machine": "tolerado muneca: extension de triceps en maquina",
+    "pallof_press": "tolerado muneca: press pallof"
+  }
+};
+
 const kneeOptions = new Map([
   ["seated_hip_abduction_machine", "tolerado: abduccion sentada en maquina"],
   ["glute_extension_machine", "tolerado: extension de gluteo en maquina"],
@@ -121,8 +148,23 @@ export function isExerciseAllowed(canonical: ObjectValue, profile: ObjectValue):
   const lower = /squat|lunge|knee|hip_|hinge|plantar|cardio|ankle/.test(pattern) || /pierna|glute|cuadriceps|pantorrilla|isquio/.test(muscleText);
 
   if (limitations.length > 0 && !IGNORED_LIMITATIONS.has(limitations)) {
-    for (const part of limitations.split(/[,;\n]+/)) {
+    const parts = new Set(limitations.split(/[,;\n]+/).map(v => v.trim()));
+    for (const part of parts) {
       if (!part.trim() || IGNORED_LIMITATIONS.has(part.trim().replace(/[.!]+$/, ""))) continue;
+      const zone = part.trim();
+      const owner = Object.keys(zoneOptions).find(key => Object.values(zoneOptions[key]).includes(zone));
+      if (owner) {
+        if (!parts.has(owner)) return false;
+        continue;
+      }
+      if (zone.startsWith("tolerado ")) return false;
+      if (Object.hasOwn(zoneOptions, zone)) {
+        const tag = zoneOptions[zone][String(canonical.id)];
+        if (tag || zone === "cuello") {
+          if (!tag || !parts.has(tag)) return false;
+          continue;
+        }
+      }
       if ([...kneeOptions.values()].includes(part.trim())) {
         if (!limitations.split(/[,;\n]+/).some(v => v.trim() === "rodilla sensible")) return false;
         continue;
