@@ -122,6 +122,7 @@ class _LoginFormState extends State<LoginForm> {
         const AuthHeader(
           icon: Icons.fitness_center,
           iconSize: 64,
+          useBrandLogo: true,
           title: 'FIT BODY GYM',
           titleFontSize: 27,
           subtitle: 'Acceso exclusivo para miembros',

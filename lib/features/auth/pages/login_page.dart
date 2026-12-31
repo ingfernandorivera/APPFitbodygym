@@ -8,6 +8,9 @@ class LoginScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const CenteredFormTemplate(children: [LoginForm()]);
+    return const CenteredFormTemplate(
+      showGymBackdrop: true,
+      children: [LoginForm()],
+    );
   }
 }

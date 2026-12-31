@@ -63,6 +63,7 @@ flutter:
 
   assets:
     - assets/images/fit_body_gym_logo.png
+    - assets/images/home_gym_background.jpg
     - assets/images/exercise_thumbnails/
     - assets/images/body_fat/
 
