@@ -183,18 +183,18 @@ void main() {
     await tester.tap(find.text('Perfil').last);
     await tester.pumpAndSettle();
     expect(find.text('Horarios').hitTestable(), findsNothing);
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, -1300));
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -650));
     await tester.pumpAndSettle();
     expect(find.text('Horarios').hitTestable(), findsOneWidget);
     expect(
       tester.getTopLeft(find.text('Horarios')).dy,
       greaterThan(tester.getTopLeft(find.text('Limitaciones')).dy),
     );
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, -600));
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -650));
     await tester.pumpAndSettle();
     expect(find.text('Compartir app').hitTestable(), findsOneWidget);
 
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, 2000));
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, 1500));
     await tester.pumpAndSettle();
     expect(find.text('Horarios').hitTestable(), findsNothing);
 
@@ -235,7 +235,9 @@ void main() {
       }
       await tester.tap(find.text('Perfil').last);
       await tester.pumpAndSettle();
-      expect(find.text('Reanudar evaluación'), findsOneWidget);
+      expect(find.text('Tu información'), findsOneWidget);
+      expect(find.text('Editar datos'), findsOneWidget);
+      expect(find.text('Reanudar evaluación'), findsNothing);
     },
   );
 

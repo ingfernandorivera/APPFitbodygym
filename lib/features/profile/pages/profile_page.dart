@@ -7,7 +7,6 @@ import '../../../shared/presentation/atomic_design/atoms/gym_backdrop.dart';
 import '../../../shared/presentation/atomic_design/molecules/membership_glass_pill.dart';
 import '../../assessment/data/training_profile_store.dart';
 import '../../assessment/models/training_profile.dart';
-import '../../assessment/widgets/assessment_entry.dart';
 import '../../gym_info/widgets/gym_info_section.dart';
 import '../../membership/models/membership_status.dart';
 import '../../training/data/routine_profile.dart';
@@ -286,16 +285,7 @@ class _ProfilePageState extends State<ProfilePage> {
                         ),
                       ),
                       const SizedBox(height: 24),
-                      // Nivel 2 · Evaluación física en vidrio en 3 capas
-                      AssessmentEntry(
-                        store: assessment,
-                        membershipActive: widget.membership.active,
-                        onOpenAiChat: widget.onOpenAiChat,
-                        onOpenInfo: widget.onOpenInfo,
-                        glassStyle: true,
-                      ),
-                      const SizedBox(height: 24),
-                      // Nivel 3 · Datos personales en vidrio
+                      // Nivel 2 · Datos personales en vidrio
                       GlassPanel(
                         borderRadius: 24,
                         blur: 16,
@@ -430,7 +420,7 @@ class _ProfilePageState extends State<ProfilePage> {
                         ),
                       ),
                       const SizedBox(height: 24),
-                      // Nivel 4 · Información del gimnasio en vidrio
+                      // Nivel 3 · Información del gimnasio en vidrio
                       GymInfoSection(key: widget.gymInfoKey, glassStyle: true),
                     ],
                   ),

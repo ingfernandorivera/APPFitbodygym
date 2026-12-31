@@ -208,24 +208,20 @@ void main() {
       expect(tester.takeException(), isNull);
       final backdrop = tester.widget<GymBackdrop>(find.byType(GymBackdrop));
       expect(backdrop.darker, isFalse);
-      expect(find.byType(GlassPanel), findsAtLeastNWidgets(4));
-
-      final assessment = tester.widget<AssessmentEntry>(
-        find.byType(AssessmentEntry),
-      );
-      expect(assessment.glassStyle, isTrue);
+      expect(find.byType(GlassPanel), findsAtLeastNWidgets(3));
+      expect(find.byType(AssessmentEntry), findsNothing);
 
       final gymInfo = tester.widget<GymInfoSection>(
         find.byType(GymInfoSection),
       );
       expect(gymInfo.glassStyle, isTrue);
 
-      expect(find.text('Objetivo'), findsNWidgets(2));
       for (final label in [
         'Cuenta',
         'Membresía',
         'Nombre',
         'Fecha de nacimiento',
+        'Objetivo',
         'Limitaciones',
         'Editar datos',
         'Horarios',
