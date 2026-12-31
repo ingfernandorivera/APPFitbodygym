@@ -16,6 +16,7 @@ abstract final class AuthenticatedDestinations {
     icon: Icons.home_outlined,
     selectedIcon: Icons.home,
     tooltip: 'Ir a Inicio',
+    transparentAppBar: true,
   );
 
   static const training = AppNavigationDestination(
@@ -45,6 +46,7 @@ abstract final class AuthenticatedDestinations {
     icon: Icons.person_outline,
     selectedIcon: Icons.person,
     tooltip: 'Ir a Perfil',
+    transparentAppBar: true,
   );
 
   static const all = [home, training, aiChat, progress, profile];

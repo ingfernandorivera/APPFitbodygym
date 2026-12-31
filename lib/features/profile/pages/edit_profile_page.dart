@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../shared/presentation/atomic_design/atoms/glass_panel.dart';
+import '../../../shared/presentation/atomic_design/atoms/gym_backdrop.dart';
 import '../../../shared/presentation/atomic_design/molecules/app_text_field.dart';
 import '../data/app_user_profile_store.dart';
 import '../models/app_user_profile.dart';
@@ -104,60 +106,102 @@ class _EditProfilePageState extends State<EditProfilePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Editar perfil')),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          AppTextField(
-            controller: birthDate,
-            labelText: 'Fecha de nacimiento',
-            prefixIcon: Icons.cake_outlined,
-            suffixIcon: const Icon(Icons.calendar_month_outlined),
-            readOnly: true,
-            onTap: pickBirthDate,
-          ),
-          const SizedBox(height: 14),
-          AppTextField(
-            controller: phone,
-            labelText: 'Telefono',
-            prefixIcon: Icons.phone_outlined,
-            keyboardType: TextInputType.phone,
-            textInputAction: TextInputAction.next,
-          ),
-          const SizedBox(height: 14),
-          AppTextField(
-            controller: goal,
-            labelText: 'Objetivo personal',
-            prefixIcon: Icons.flag_outlined,
-            textInputAction: TextInputAction.next,
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Si ya completaste la evaluación, cambiá allí el objetivo de tu rutina.',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-          const SizedBox(height: 14),
-          AppTextField(
-            controller: limitations,
-            labelText: 'Limitaciones o lesiones',
-            prefixIcon: Icons.health_and_safety_outlined,
-            textInputAction: TextInputAction.done,
-          ),
-          const SizedBox(height: 22),
-          FilledButton.icon(
-            onPressed: saving ? null : save,
-            icon: saving
-                ? const SizedBox.square(
-                    dimension: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.save_outlined),
-            label: const Padding(
-              padding: EdgeInsets.symmetric(vertical: 14),
-              child: Text('Guardar perfil'),
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
+        title: const Text('Editar perfil'),
+      ),
+      body: GymBackdrop(
+        darker: true,
+        child: SafeArea(
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 760),
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+                children: [
+                  GlassPanel(
+                    borderRadius: 24,
+                    blur: 18,
+                    padding: const EdgeInsets.all(24),
+                    gradientColors: const [
+                      Color(0xA6240B10),
+                      Color(0xB8100A0C),
+                    ],
+                    borderColor: Colors.white.withValues(alpha: 0.14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        AppTextField(
+                          controller: birthDate,
+                          labelText: 'Fecha de nacimiento',
+                          prefixIcon: Icons.cake_outlined,
+                          suffixIcon: const Icon(Icons.calendar_month_outlined),
+                          readOnly: true,
+                          onTap: pickBirthDate,
+                        ),
+                        const SizedBox(height: 16),
+                        AppTextField(
+                          controller: phone,
+                          labelText: 'Telefono',
+                          prefixIcon: Icons.phone_outlined,
+                          keyboardType: TextInputType.phone,
+                          textInputAction: TextInputAction.next,
+                        ),
+                        const SizedBox(height: 16),
+                        AppTextField(
+                          controller: goal,
+                          labelText: 'Objetivo personal',
+                          prefixIcon: Icons.flag_outlined,
+                          textInputAction: TextInputAction.next,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Si ya completaste la evaluación, cambiá allí el objetivo de tu rutina.',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                        const SizedBox(height: 16),
+                        AppTextField(
+                          controller: limitations,
+                          labelText: 'Limitaciones o lesiones',
+                          prefixIcon: Icons.health_and_safety_outlined,
+                          textInputAction: TextInputAction.done,
+                        ),
+                        const SizedBox(height: 24),
+                        FilledButton.icon(
+                          onPressed: saving ? null : save,
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size.fromHeight(48),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          icon: saving
+                              ? const SizedBox.square(
+                                  dimension: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.save_outlined),
+                          label: const Text(
+                            'Guardar perfil',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-        ],
+        ),
       ),
     );
   }

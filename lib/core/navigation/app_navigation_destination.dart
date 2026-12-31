@@ -15,6 +15,7 @@ class AppNavigationDestination {
     required this.selectedIcon,
     required this.tooltip,
     this.iconBuilder,
+    this.transparentAppBar = false,
   });
 
   final String label;
@@ -22,4 +23,5 @@ class AppNavigationDestination {
   final IconData selectedIcon;
   final String tooltip;
   final NavigationIconBuilder? iconBuilder;
+  final bool transparentAppBar;
 }

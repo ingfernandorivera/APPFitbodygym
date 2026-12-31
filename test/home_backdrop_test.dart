@@ -2,9 +2,12 @@ import 'package:fit_body_gym/core/navigation/authenticated_destinations.dart';
 import 'package:fit_body_gym/core/theme/app_theme.dart';
 import 'package:fit_body_gym/features/assessment/data/training_profile_store.dart';
 import 'package:fit_body_gym/features/assessment/models/training_profile.dart';
+import 'package:fit_body_gym/features/assessment/widgets/assessment_entry.dart';
 import 'package:fit_body_gym/features/auth/pages/login_page.dart';
+import 'package:fit_body_gym/features/gym_info/widgets/gym_info_section.dart';
 import 'package:fit_body_gym/features/home/pages/home_page.dart';
 import 'package:fit_body_gym/features/membership/models/membership_status.dart';
+import 'package:fit_body_gym/features/profile/pages/profile_page.dart';
 import 'package:fit_body_gym/shared/presentation/atomic_design/atoms/brand_icon.dart';
 import 'package:fit_body_gym/shared/presentation/atomic_design/atoms/glass_panel.dart';
 import 'package:fit_body_gym/shared/presentation/atomic_design/atoms/gym_backdrop.dart';
@@ -113,41 +116,122 @@ void main() {
   });
 
   testWidgets(
-    'MainNavigationTemplate extiende el cuerpo detrás del AppBar solo en Inicio',
+    'MainNavigationTemplate extiende el cuerpo detrás del AppBar solo en Inicio y Perfil',
     (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.dark,
-          home: MainNavigationTemplate(
-            destinations: AuthenticatedDestinations.all,
-            selectedIndex: 0,
-            onDestinationSelected: (_) {},
-            onSignOut: () {},
-            pages: List.filled(5, const SizedBox.shrink()),
+      for (final index in [0, 4]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.dark,
+            home: MainNavigationTemplate(
+              destinations: AuthenticatedDestinations.all,
+              selectedIndex: index,
+              onDestinationSelected: (_) {},
+              onSignOut: () {},
+              pages: List.filled(5, const SizedBox.shrink()),
+            ),
           ),
+        );
+        expect(
+          tester.widget<Scaffold>(find.byType(Scaffold)).extendBodyBehindAppBar,
+          isTrue,
+          reason: 'Índice $index debe tener AppBar transparente',
+        );
+      }
+
+      for (final index in [1, 2, 3]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.dark,
+            home: MainNavigationTemplate(
+              destinations: AuthenticatedDestinations.all,
+              selectedIndex: index,
+              onDestinationSelected: (_) {},
+              onSignOut: () {},
+              pages: List.filled(5, const SizedBox.shrink()),
+            ),
+          ),
+        );
+        expect(
+          tester.widget<Scaffold>(find.byType(Scaffold)).extendBodyBehindAppBar,
+          isFalse,
+          reason: 'Índice $index debe mantener AppBar sólido',
+        );
+      }
+    },
+  );
+
+  testWidgets(
+    'ProfilePage muestra fondo nocturno y vidrio en capas sin overflow a 360x720',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final store = TrainingProfileStore(storageUserId: 'preview');
+      await store.save(
+        const TrainingProfile(
+          weightKg: 76,
+          heightCm: 175,
+          age: 28,
+          goal: 'Ganar masa muscular',
+          experience: 'Intermedio',
+          daysPerWeek: 4,
+          minutesPerSession: 60,
+          preferences: '',
+          limitations: '',
+          equipment: 'Gimnasio completo',
         ),
       );
-      expect(
-        tester.widget<Scaffold>(find.byType(Scaffold)).extendBodyBehindAppBar,
-        isTrue,
+      final membership = MembershipStatus(
+        name: 'Fernando Rivera',
+        end: DateTime(2027, 2, 28),
+        days: 59,
+        active: true,
       );
 
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.dark,
-          home: MainNavigationTemplate(
-            destinations: AuthenticatedDestinations.all,
-            selectedIndex: 2,
-            onDestinationSelected: (_) {},
-            onSignOut: () {},
-            pages: List.filled(5, const SizedBox.shrink()),
+          home: Scaffold(
+            body: ProfilePage(
+              membership: membership,
+              previewMode: true,
+              assessmentStore: store,
+              onOpenAiChat: () {},
+            ),
           ),
         ),
       );
-      expect(
-        tester.widget<Scaffold>(find.byType(Scaffold)).extendBodyBehindAppBar,
-        isFalse,
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      final backdrop = tester.widget<GymBackdrop>(find.byType(GymBackdrop));
+      expect(backdrop.darker, isFalse);
+      expect(find.byType(GlassPanel), findsAtLeastNWidgets(4));
+
+      final assessment = tester.widget<AssessmentEntry>(
+        find.byType(AssessmentEntry),
       );
+      expect(assessment.glassStyle, isTrue);
+
+      final gymInfo = tester.widget<GymInfoSection>(
+        find.byType(GymInfoSection),
+      );
+      expect(gymInfo.glassStyle, isTrue);
+
+      expect(find.text('Objetivo'), findsNWidgets(2));
+      for (final label in [
+        'Cuenta',
+        'Membresía',
+        'Nombre',
+        'Fecha de nacimiento',
+        'Limitaciones',
+        'Editar datos',
+        'Horarios',
+      ]) {
+        expect(find.text(label), findsOneWidget);
+      }
     },
   );
 }

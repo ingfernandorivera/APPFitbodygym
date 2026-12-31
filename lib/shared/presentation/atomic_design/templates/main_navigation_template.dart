@@ -23,9 +23,9 @@ class MainNavigationTemplate extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final current = destinations[selectedIndex];
-    final isHome = selectedIndex == 0;
+    final hasBackdrop = current.transparentAppBar;
     final Widget titleWidget;
-    if (isHome) {
+    if (hasBackdrop) {
       titleWidget = Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -80,10 +80,10 @@ class MainNavigationTemplate extends StatelessWidget {
 
     return Scaffold(
       extendBody: true,
-      extendBodyBehindAppBar: isHome,
+      extendBodyBehindAppBar: hasBackdrop,
       appBar: AppBar(
-        backgroundColor: isHome ? Colors.transparent : null,
-        surfaceTintColor: isHome ? Colors.transparent : null,
+        backgroundColor: hasBackdrop ? Colors.transparent : null,
+        surfaceTintColor: hasBackdrop ? Colors.transparent : null,
         title: titleWidget,
         actions: [
           IconButton(

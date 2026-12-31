@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/presentation/atomic_design/atoms/glass_panel.dart';
 import '../../../shared/presentation/atomic_design/atoms/gym_backdrop.dart';
+import '../../../shared/presentation/atomic_design/molecules/membership_glass_pill.dart';
 import '../../assessment/data/training_profile_store.dart';
 import '../../assessment/widgets/assessment_entry.dart';
 import '../../employee_evaluations/pages/employee_evaluation_page.dart';
@@ -23,116 +24,6 @@ class HomePage extends StatelessWidget {
   final VoidCallback onOpenAiChat;
   final VoidCallback? onOpenInfo;
   final TrainingProfileStore? assessmentStore;
-
-  String _formatDate(DateTime date) =>
-      '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
-
-  Widget _buildMembershipGlass() {
-    final warning = membership.active && membership.days <= 7;
-    final Color statusColor = !membership.active
-        ? Colors.redAccent
-        : warning
-        ? Colors.orangeAccent
-        : const Color(0xFF4ADE80);
-
-    final String statusLabel = membership.authorizedAccess
-        ? 'Acceso autorizado'
-        : !membership.active
-        ? (membership.end == null
-              ? 'Sin membresía vinculada'
-              : 'Membresía inactiva')
-        : warning
-        ? 'Próxima a vencer'
-        : 'Membresía activa';
-
-    String? dateText;
-    if (membership.authorizedAccess &&
-        membership.authorizedAccessExpiresAt != null) {
-      dateText =
-          'Acceso hasta ${_formatDate(membership.authorizedAccessExpiresAt!)}';
-    } else if (membership.end != null) {
-      dateText = 'Vence ${_formatDate(membership.end!)}';
-    }
-
-    String? detail;
-    if (!membership.active) {
-      detail =
-          'Renueva para acceder a entrenamiento, GymChat y progreso. Tu evaluación sigue disponible.';
-    } else if (warning) {
-      detail = 'Tu membresía vence en ${membership.days} día(s).';
-    }
-
-    return GlassPanel(
-      borderRadius: 16,
-      blur: 14,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      gradientColors: const [Color(0x88140C0E), Color(0x8C0D0A0B)],
-      borderColor: statusColor.withValues(alpha: 0.30),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            runSpacing: 4,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: statusColor,
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: statusColor.withValues(alpha: 0.8),
-                          blurRadius: 10,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Text(
-                      statusLabel,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              if (dateText != null)
-                Text(
-                  '· $dateText',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textMuted,
-                  ),
-                ),
-            ],
-          ),
-          if (detail != null) ...[
-            const SizedBox(height: 6),
-            Text(
-              detail,
-              style: const TextStyle(
-                fontSize: 12,
-                height: 1.4,
-                color: AppColors.textMuted,
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
 
   Widget _buildEvaluateCard(BuildContext context) {
     return GlassPanel(
@@ -240,7 +131,7 @@ class HomePage extends StatelessWidget {
                 const SizedBox(height: 16),
                 Align(
                   alignment: Alignment.centerLeft,
-                  child: _buildMembershipGlass(),
+                  child: MembershipGlassPill(membership: membership),
                 ),
                 const SizedBox(height: 16),
                 // Nivel 2 · Evaluar atención en vidrio ligero debajo de membresía

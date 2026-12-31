@@ -186,13 +186,15 @@ void main() {
     await tester.drag(find.byType(Scrollable).first, const Offset(0, -1300));
     await tester.pumpAndSettle();
     expect(find.text('Horarios').hitTestable(), findsOneWidget);
-    expect(find.text('Compartir app').hitTestable(), findsOneWidget);
     expect(
       tester.getTopLeft(find.text('Horarios')).dy,
       greaterThan(tester.getTopLeft(find.text('Limitaciones')).dy),
     );
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -600));
+    await tester.pumpAndSettle();
+    expect(find.text('Compartir app').hitTestable(), findsOneWidget);
 
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, 1300));
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, 2000));
     await tester.pumpAndSettle();
     expect(find.text('Horarios').hitTestable(), findsNothing);
 
