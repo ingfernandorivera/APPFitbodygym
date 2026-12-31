@@ -190,6 +190,56 @@ class _WorkoutSessionPageState extends State<WorkoutSessionPage> {
     });
   }
 
+  Future<void> _openAlternatives(_ExerciseInput input) async {
+    final index = inputs.indexOf(input);
+    final originalEx = widget.day.exercises[index];
+    final ex = input.exercise;
+    final sessionIds = <String>{
+      for (final item in inputs) ...[
+        item.exercise.id,
+        item.exercise.stableId,
+      ],
+      for (final planned in widget.day.exercises) ...[
+        planned.id,
+        planned.stableId,
+      ],
+    };
+    final chosen = await chooseSessionAlternative(
+      context,
+      originalEx,
+      currentExercise: ex,
+      storageUserId: widget.storageUserId,
+      sessionExerciseIds: sessionIds,
+    );
+    if (!mounted || chosen == null || saving) {
+      return;
+    }
+    final permitted = await sessionAllowed(widget.storageUserId, [chosen]);
+    if (!mounted) return;
+    if (!permitted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Revisá el equipo y las limitaciones con tu entrenador antes de continuar.',
+          ),
+        ),
+      );
+      return;
+    }
+    setState(() {
+      input.exercise = chosen.copyWith(
+        sets: input.sets.length,
+        targetMin: ex.minReps,
+        targetMax: ex.maxReps,
+        restSeconds: ex.restSeconds,
+      );
+      for (final set in input.sets) {
+        set.weight.clear();
+      }
+      expandedExerciseId = input.exercise.stableId;
+    });
+  }
+
   Future<void> _openExerciseDetail(_ExerciseInput input) async {
     await Navigator.push(
       context,
@@ -852,6 +902,23 @@ class _WorkoutSessionPageState extends State<WorkoutSessionPage> {
                     ),
                   ),
                 ),
+                if (!isExpanded)
+                  IconButton(
+                    tooltip: 'Cambiar por alternativa',
+                    icon: Icon(
+                      Icons.swap_horiz_rounded,
+                      color:
+                          saving || input.sets.any((s) => s.completed) || isCompleted
+                          ? Colors.white24
+                          : input.discomfort
+                          ? Colors.orangeAccent
+                          : AppColors.brand,
+                      size: 22,
+                    ),
+                    onPressed: saving || input.sets.any((s) => s.completed)
+                        ? null
+                        : () => _openAlternatives(input),
+                  ),
                 IconButton(
                   tooltip: 'Iniciar descanso',
                   icon: Icon(
@@ -872,6 +939,88 @@ class _WorkoutSessionPageState extends State<WorkoutSessionPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   _buildCoachRecommendationBanner(input, isCompleted),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: saving || input.sets.any((s) => s.completed)
+                            ? null
+                            : () => _openAlternatives(input),
+                        style: OutlinedButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          backgroundColor: input.discomfort
+                              ? Colors.orange.withValues(alpha: 0.18)
+                              : AppColors.brand.withValues(alpha: 0.14),
+                          foregroundColor: input.discomfort
+                              ? Colors.orangeAccent
+                              : AppColors.textPrimary,
+                          disabledForegroundColor: Colors.white30,
+                          side: BorderSide(
+                            color: saving || input.sets.any((s) => s.completed)
+                                ? Colors.white12
+                                : input.discomfort
+                                ? Colors.orangeAccent
+                                : AppColors.brand.withValues(alpha: 0.55),
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        icon: Icon(
+                          Icons.swap_horiz_rounded,
+                          size: 16,
+                          color: saving || input.sets.any((s) => s.completed)
+                              ? Colors.white30
+                              : input.discomfort
+                              ? Colors.orangeAccent
+                              : const Color(0xFFFF6B80),
+                        ),
+                        label: const Text(
+                          'Ver alternativa',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () => _openExerciseDetail(input),
+                        style: OutlinedButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          foregroundColor: AppColors.textPrimary.withValues(
+                            alpha: 0.88,
+                          ),
+                          side: BorderSide(
+                            color: Colors.white.withValues(alpha: 0.16),
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        icon: const Icon(
+                          Icons.play_circle_outline_rounded,
+                          size: 16,
+                        ),
+                        label: const Text(
+                          'Ver técnica',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                   const SizedBox(height: 8),
                   ...input.sets.asMap().entries.map((entry) {
                     final setIndex = entry.key;
@@ -1024,73 +1173,15 @@ class _WorkoutSessionPageState extends State<WorkoutSessionPage> {
                     ),
                   ],
                   const SizedBox(height: 4),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    children: [
-                      TextButton.icon(
-                        onPressed: !saving && input.sets.length < 8
-                            ? () => setState(input.addSet)
-                            : null,
-                        icon: const Icon(Icons.add, size: 16),
-                        label: const Text(
-                          'Añadir serie',
-                          style: TextStyle(fontSize: 12),
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: saving || input.sets.any((s) => s.completed)
-                            ? null
-                            : () async {
-                                final chosen = await chooseSessionAlternative(
-                                  context,
-                                  widget.day.exercises[inputs.indexOf(input)],
-                                  storageUserId: widget.storageUserId,
-                                );
-                                if (!mounted || chosen == null || saving) {
-                                  return;
-                                }
-                                final permitted = await sessionAllowed(
-                                  widget.storageUserId,
-                                  [chosen],
-                                );
-                                if (!mounted || !context.mounted) return;
-                                if (!permitted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text(
-                                        'Revisá el equipo y las limitaciones con tu entrenador antes de continuar.',
-                                      ),
-                                    ),
-                                  );
-                                  return;
-                                }
-                                setState(() {
-                                  input.exercise = chosen.copyWith(
-                                    sets: input.sets.length,
-                                    targetMin: ex.minReps,
-                                    targetMax: ex.maxReps,
-                                    restSeconds: ex.restSeconds,
-                                  );
-                                  for (final set in input.sets) {
-                                    set.weight.clear();
-                                  }
-                                  expandedExerciseId = input.exercise.stableId;
-                                });
-                              },
-                        child: const Text('Ver alternativa'),
-                      ),
-                      TextButton(
-                        onPressed: () => _openExerciseDetail(input),
-                        child: const Text(
-                          'Ver video técnica',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: AppColors.brand,
-                          ),
-                        ),
-                      ),
-                    ],
+                  TextButton.icon(
+                    onPressed: !saving && input.sets.length < 8
+                        ? () => setState(input.addSet)
+                        : null,
+                    icon: const Icon(Icons.add, size: 16),
+                    label: const Text(
+                      'Añadir serie',
+                      style: TextStyle(fontSize: 12),
+                    ),
                   ),
                 ],
               ),
