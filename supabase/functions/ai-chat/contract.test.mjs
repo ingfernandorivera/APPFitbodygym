@@ -124,6 +124,19 @@ export async function runContractTests(
     testAssert(limited.includes(id),false,id);
   }
   testAssert(limited.includes('dumbbell_curl'),true);
+  for (const [id, label] of [
+    ['seated_hip_abduction_machine','Abducción sentada en máquina'],
+    ['glute_extension_machine','Extensión de glúteo en máquina'],
+    ['leg_press_calf_raise','Elevación de talones en prensa'],
+  ]) {
+    const limitations = 'Espalda baja, Rodilla sensible, Tolerado: ' + label;
+    testAssert(limited.includes(id), false);
+    testAssert(available({...profile, limitations}).includes(id), true);
+    for (const extra of [', Menisco', ', Dolor de rodilla', ', Cirugía', ', Cadera']) {
+      testAssert(available({...profile, limitations:limitations+extra}).includes(id), false);
+    }
+    testAssert(available({...profile, limitations, preferences:'sin máquinas'}).includes(id), false);
+  }
   const wrist = available({...profile, limitations:'Muñeca'});
   testAssert(wrist.length > 0, true);
   testAssert(wrist.join(), available({...profile, limitations:'Muneca'}).join());

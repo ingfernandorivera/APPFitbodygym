@@ -705,6 +705,40 @@ class _TrainingAssessmentPageState extends State<TrainingAssessmentPage> {
                 ),
             ],
           ),
+          if (normalized(answers['limitations']?.toString() ?? '')
+              .split(RegExp(r'[,;\n]+')).any((v) => v.trim() == 'rodilla sensible')) ...[
+            const SizedBox(height: 12),
+            const Text('Ejercicios que tolerás sin dolor', style: TextStyle(fontWeight: FontWeight.bold)),
+            const Text(
+              'Marcá solo los que ya revisaste con tu médico o fisioterapeuta. Si tenés dudas o dolor, dejalos sin marcar. Las demás limitaciones siguen vigentes.',
+              style: TextStyle(fontSize: 13, color: AppColors.textMuted),
+            ),
+            for (final label in kneeOptions.values)
+              CheckboxListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                title: Text(label),
+                value: normalized(controllers['limitations']!.text)
+                    .split(RegExp(r'[,;\n]+')).any((v) => v.trim() == normalized(kneeTag(label))),
+                onChanged: (checked) {
+                  final controller = controllers['limitations']!;
+                  final parts = controller.text.split(RegExp(r'[,;\n]+'))
+                      .map((v) => v.trim()).where((v) => v.isNotEmpty &&
+                          normalized(v) != normalized(kneeTag(label))).toList();
+                  if (checked == true) parts.add(kneeTag(label));
+                  final next = parts.join(', ');
+                  if (next.length > 600) {
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                      content: Text('Resumí el texto antes de agregar otro ejercicio.'),
+                    ));
+                    return;
+                  }
+                  controller.text = next;
+                  change('limitations', next);
+                },
+              ),
+          ],
           if (RegExp(
             r'\b(cuello|cervical\w*)\b',
           ).hasMatch(normalized(answers['limitations']?.toString() ?? '')))

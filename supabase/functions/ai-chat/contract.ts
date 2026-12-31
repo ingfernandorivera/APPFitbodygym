@@ -100,9 +100,15 @@ export function isPainReport(value: unknown): boolean {
   return /\b(duele\w*|duelen|me duele|me dolio|esguince|desgarro|no puedo levantar|no puedo mover|no puedo cargar|me operaron|dolor\w*|molest\w*|lesion\w*|lastim\w*|pinchazo\w*|operad\w*|cirugia|fractura\w*|tendinitis|hernia\w*|inflam\w*|no puedo hacer|tengo prohibido)\b/.test(cleaned);
 }
 
+const kneeOptions = new Map([
+  ["seated_hip_abduction_machine", "tolerado: abduccion sentada en maquina"],
+  ["glute_extension_machine", "tolerado: extension de gluteo en maquina"],
+  ["leg_press_calf_raise", "tolerado: elevacion de talones en prensa"],
+]);
+
 export function isExerciseAllowed(canonical: ObjectValue, profile: ObjectValue): boolean {
   if (isExcluded(canonical)) return false;
-  const limitations = normalize(profile.limitations);
+  const limitations = text(profile.limitations, 4000).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const impact = canonical.id === "treadmill_run" || /salto|jump|pliometr/.test(normalize([canonical.name, canonical.movementPattern].join(" ")));
   const pattern = String(canonical.movementPattern ?? "");
   const muscleText = normalize([
@@ -117,6 +123,20 @@ export function isExerciseAllowed(canonical: ObjectValue, profile: ObjectValue):
   if (limitations.length > 0 && !IGNORED_LIMITATIONS.has(limitations)) {
     for (const part of limitations.split(/[,;\n]+/)) {
       if (!part.trim() || IGNORED_LIMITATIONS.has(part.trim().replace(/[.!]+$/, ""))) continue;
+      if ([...kneeOptions.values()].includes(part.trim())) {
+        if (!limitations.split(/[,;\n]+/).some(v => v.trim() === "rodilla sensible")) return false;
+        continue;
+      }
+      if (/^(?:no puedo (?:hacer|realizar)|evitar|sin) (?:las )?sentadillas?[.!]?$/.test(part.trim())) {
+        if (normalize(canonical.name).includes("sentadilla") || ["squat", "belt_squat"].includes(pattern) ||
+            (/(^|_)squat($|_)/.test(String(canonical.id)) && !String(canonical.id).includes("calf"))) return false;
+        continue;
+      }
+      if (part.trim() === "rodilla sensible" && lower) {
+        const tag = kneeOptions.get(String(canonical.id));
+        if (!tag || !limitations.split(/[,;\n]+/).some(v => v.trim() === tag)) return false;
+        continue;
+      }
       if (/^(evitar|sin) (saltos|impacto)$/.test(part.trim())) {
         if (impact) return false;
         continue;

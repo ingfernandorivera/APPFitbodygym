@@ -31,6 +31,15 @@ bool noLimitation(String value) => const {
   'no me duele nada',
 }.contains(normalized(value).trim().replaceFirst(RegExp(r'[.!]+$'), ''));
 
+// La persona confirma movimientos concretos. Nunca se infiere permiso de una lesión.
+const kneeOptions = {
+  'seated_hip_abduction_machine': 'Abducción sentada en máquina',
+  'glute_extension_machine': 'Extensión de glúteo en máquina',
+  'leg_press_calf_raise': 'Elevación de talones en prensa',
+};
+
+String kneeTag(String label) => 'Tolerado: $label';
+
 bool _isSquat(WorkoutExercise e) =>
     normalized(e.name).contains('sentadilla') ||
     RegExp(r'(^|_)squat($|_)').hasMatch(e.id) && !e.id.contains('calf');
@@ -125,6 +134,23 @@ bool allowedExercise(WorkoutExercise e, TrainingProfile profile) {
     for (final raw in limitations.split(RegExp(r'[,;\n]+'))) {
       final part = raw.trim();
       if (noLimitation(part)) continue;
+      if (kneeOptions.values.any((label) => normalized(kneeTag(label)) == part)) {
+        if (!limitations.split(RegExp(r'[,;\n]+')).any((v) => v.trim() == 'rodilla sensible')) return false;
+        continue;
+      }
+      if (RegExp(r'^(?:no puedo (?:hacer|realizar)|evitar|sin) (?:las )?sentadillas?[.!]?$').hasMatch(part)) {
+        if (_isSquat(e) || pattern == 'squat' || pattern == 'belt_squat') return false;
+        continue;
+      }
+      if (part == 'rodilla sensible' && lower) {
+        final label = kneeOptions[e.id];
+        if (label == null || !limitations.split(RegExp(r'[,;\n]+')).any(
+          (v) => v.trim() == normalized(kneeTag(label)),
+        )) {
+          return false;
+        }
+        continue;
+      }
       if (RegExp(r'^(?:evitar|sin) (?:saltos|impacto)$').hasMatch(part)) {
         if (_usesImpact(e)) return false;
         continue;

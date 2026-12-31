@@ -381,6 +381,13 @@ class SplitPlanner {
     if (!trained.any(_upperMuscles.contains) && trained.any(_lowerMuscles.contains)) {
       missing.add('tren superior');
     }
+    if (normalized(profile.limitations).contains('rodilla sensible') &&
+        trained.any(_lowerMuscles.contains) &&
+        !trained.contains(MuscleGroupKey.cuadriceps) &&
+        !trained.contains(MuscleGroupKey.isquiotibiales)) {
+      missing.remove('piernas');
+      missing.add('cuádriceps e isquiotibiales');
+    }
     if (missing.isEmpty) return null;
     return 'Cobertura parcial. Consultá con tu entrenador cómo incorporar ${missing.join(' y ')}.';
   }
@@ -709,10 +716,14 @@ class SplitPlanner {
     final splitType = selectSplitType(profile);
     final usual = _blueprintsFor(splitType);
     final available = pool.expand(primaryMuscleKeys).toSet();
+    final limitedLower = pool.where((e) => kneeOptions.containsKey(e.id)).toList();
+    final mixed = normalized(profile.limitations).contains('rodilla sensible') &&
+        limitedLower.isNotEmpty && available.contains(MuscleGroupKey.pecho) &&
+        available.contains(MuscleGroupKey.espalda);
     final upperOnly = available.contains(MuscleGroupKey.pecho) &&
         available.contains(MuscleGroupKey.espalda) && !available.any(_lowerMuscles.contains);
     // No rellenar un día de piernas con ejercicios arbitrarios de torso.
-    final blueprints = upperOnly && usual.length > 1
+    final blueprints = (upperOnly || mixed) && usual.length > 1
         ? _upperOnlyDays(usual)
         : usual;
     final priorities = parsePriorityMuscles(profile.priorityMuscles);
@@ -888,6 +899,15 @@ class SplitPlanner {
         ...regularIsolations,
       ];
 
+      // Intercalar accesorios confirmados sin inventar dos jornadas de pierna.
+      if (mixed) {
+        final slots = limitedLower.map(classifySlot).toSet().toList();
+        if (dayIndex % 2 == 0 || slots.length > 1) {
+          final slot = slots[dayIndex % slots.length];
+          daySlots.insert(1, _SlotSpec({slot}, isCoreRegion: false));
+        }
+      }
+
       // Agregar hasta 1 ranura complementaria de músculo prioritario al final de fuerza
       // (solo entra si hay margen de tiempo y volumen, sin desplazar grupos esenciales).
       final bonusSlots = <_SlotSpec>[];
@@ -1018,7 +1038,9 @@ class SplitPlanner {
         priorities: priorities,
         volumeTargets: volumeTargets,
         weeklyEffectiveSoFar: weeklyEffectiveSets,
-        setsOverride: setsOverride,
+        setsOverride: mixed && kneeOptions.containsKey(e.id)
+            ? (setsOverride ?? 2).clamp(1, 2)
+            : setsOverride,
         cardioMinutesOverride: cardioMinutesOverride,
       );
 
@@ -1313,7 +1335,11 @@ class SplitPlanner {
       final title = useAdaptedTitle
           ? 'Sesión adaptada ${dayIndex + 1}'
           : bp.title;
-      final focus = useAdaptedTitle ? profile.goal : bp.focus;
+      final baseFocus = useAdaptedTitle ? profile.goal : bp.focus;
+      final accessories = selected.where((e) => kneeOptions.containsKey(e.id));
+      final focus = mixed && accessories.isNotEmpty
+          ? [baseFocus, ...accessories.expand((e) => e.primaryMuscles).toSet()].join(' · ')
+          : baseFocus;
 
       final draftDay = WorkoutDay(
         dayNumber: dayIndex + 1,
@@ -1350,7 +1376,7 @@ class SplitPlanner {
     }
 
     final plan = WorkoutPlan(
-      name: upperOnly ? partialUpperName : 'Rutina personalizada inicial',
+      name: upperOnly ? partialUpperName : mixed ? 'Rutina con tren inferior adaptado' : 'Rutina personalizada inicial',
       goal: profile.goal,
       createdAt: now,
       startDate: now,
@@ -1358,10 +1384,14 @@ class SplitPlanner {
       plannedMinutes: profile.minutesPerSession,
       source: 'rules',
       isDemo: false,
-      changeReason: upperOnly
+      changeReason: mixed
+          ? 'Tren inferior limitado a los movimientos confirmados en tu evaluación.'
+          : upperOnly
           ? 'Tren superior adaptado a tu evaluación · ${days.length} ${days.length == 1 ? "día" : "días"}'
           : personalization.buildChangeReason(splitType),
-      recoveryNotes: upperOnly
+      recoveryNotes: mixed
+          ? 'Si aparece dolor, detené el ejercicio y revisá la evaluación con un profesional.'
+          : upperOnly
           ? partialUpperRecovery
           : PrescriptionEngine.weeklyRecoveryNotes(
               splitType: splitType,
