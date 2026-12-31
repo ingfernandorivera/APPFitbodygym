@@ -150,7 +150,8 @@ bool allowedExercise(WorkoutExercise e, TrainingProfile profile) {
         return false;
       }
       if (spine &&
-          (RegExp(
+          (const {'barbell', 'smith', 'smith_machine'}.contains(normalized(e.equipment ?? '')) ||
+           RegExp(
                 'hinge|core_flexion|core_rotation|vertical_push|shrug',
               ).hasMatch(pattern) ||
               RegExp(

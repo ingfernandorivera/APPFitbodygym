@@ -577,9 +577,47 @@ class RoutineChatModifier {
         action: AiWorkoutAction(type: AiActionType.answer),
       );
     }
+    // Si el plan anterior acumulaba variantes del mismo movimiento, reconstruir
+    // solo la sesión temporal desde el catálogo filtrado y la duración real.
+    final rebuild = compatible.map(SplitPlanner.redundancyFamily).toSet().length != compatible.length ||
+        compatible.where(SplitPlanner.isChestPress).length > 1 ||
+        (compatible.length < 2 && pending.exercises.length >= 2);
+    if (rebuild) {
+      try {
+        final replacement = SplitPlanner(catalog: catalog, clock: clock)
+            .generate(profile.copyWith(minutesPerSession: targetMinutes), history: history);
+        if (pending.dayNumber < 1 || pending.dayNumber > replacement.days.length) {
+          throw StateError('Día fuera del plan');
+        }
+        final day = replacement.days[pending.dayNumber - 1];
+        compatible
+          ..clear()
+          ..addAll(day.exercises);
+      } on StateError {
+        return const AiChatResponse(
+          reply: 'No encontré una sesión variada compatible con tu evaluación. Revisá el plan con tu entrenador.',
+          action: AiWorkoutAction(type: AiActionType.answer),
+        );
+      }
+    }
+    final families = <String>{};
+    var hasPress = false;
+    compatible.removeWhere((e) {
+      if (!families.add(SplitPlanner.redundancyFamily(e))) return true;
+      if (!SplitPlanner.isChestPress(e)) return false;
+      if (hasPress) return true;
+      hasPress = true;
+      return false;
+    });
+    if (compatible.isEmpty || (rebuild && compatible.length < 2)) {
+      return const AiChatResponse(
+        reply: 'No hay suficientes ejercicios compatibles y distintos. Revisá tu evaluación con el entrenador.',
+        action: AiWorkoutAction(type: AiActionType.answer),
+      );
+    }
     final sourceDay = pending.copyWith(
       exercises: compatible,
-      title: compatible.length == pending.exercises.length
+      title: !rebuild && compatible.length == pending.exercises.length
           ? pending.title
           : 'Sesión adaptada',
     );
@@ -669,12 +707,13 @@ class RoutineChatModifier {
         )
         .join('\n');
 
+    final adaptation = rebuild ? 'Reorganicé esta sesión según tu evaluación para evitar movimientos repetidos.\n' : '';
     final omittedText = omitted.isEmpty
         ? ''
         : '\n\nOmitidos solo por hoy: ${omitted.map((e) => e.name).join(', ')}.';
 
     final reply =
-        'Versión exprés para hoy — Día ${sourceDay.dayNumber}: ${sourceDay.title} (~${expressDay.estimatedMinutes} min, calentamiento $warmupMinutes min):\n\n$lines$omittedText\n\nCambio temporal solo para hoy: tu rutina guardada y tu historial siguen intactos.';
+        '${adaptation}Versión exprés para hoy — Día ${sourceDay.dayNumber}: ${sourceDay.title} (~${expressDay.estimatedMinutes} min, calentamiento $warmupMinutes min):\n\n$lines$omittedText\n\nCambio temporal solo para hoy: tu rutina guardada y tu historial siguen intactos.';
 
     return AiChatResponse(
       reply: reply,
@@ -924,101 +963,63 @@ class RoutineChatModifier {
         ? <String>{}
         : {for (final e in pendingDay.exercises) e.stableId};
 
-    // Buscar ejercicio específico primero en el día pendiente, luego en todo el plan, luego en catálogo
-    WorkoutExercise? matched;
-    var bestScore = 0;
-
-    void searchPool(Iterable<WorkoutExercise> pool, int bonus) {
-      for (final e in pool) {
-        final raw = _matchScore(text, e);
-        if (raw >= 12 && raw + bonus > bestScore) {
-          bestScore = raw + bonus;
-          matched = e;
-        }
-      }
+    final norm = normalized(text);
+    final equipment = switch (norm) {
+      _ when RegExp(r'\b(poleas?|cables?)\b').hasMatch(norm) => 'cable',
+      _ when norm.contains('smith') => 'smith_machine',
+      _ when norm.contains('mancuerna') => 'dumbbell',
+      _ when RegExp(r'\bbarras?\b').hasMatch(norm) => 'barbell',
+      _ when norm.contains('maquina') => 'machine',
+      _ => null,
+    };
+    const clarify = AiChatResponse(
+      reply: '¿Cuál máquina está ocupada? Indicá el nombre exacto del ejercicio de la sesión de hoy y el equipo para revisar las alternativas del entrenador.',
+      action: AiWorkoutAction(type: AiActionType.requestMoreInformation),
+    );
+    if (pendingDay == null || pendingDay.exercises.isEmpty) return clarify;
+    final words = _tokens(text).toSet();
+    final meaningful = words.where((w) => !const {'polea','barra','mancuerna','mancuernas','smith','cable','banco'}.contains(w));
+    if (meaningful.isEmpty) return clarify;
+    final candidates = <WorkoutExercise>[];
+    for (final item in pendingDay.exercises) {
+      final canonical = catalog.where((e) => e.stableId == item.stableId && e.id == item.id).firstOrNull;
+      if (canonical == null || (equipment != null && canonical.equipment != equipment)) continue;
+      final name = normalized(canonical.name);
+      final exact = norm.contains(name);
+      if (!exact && !meaningful.every((word) => _tokens(name).contains(word))) continue;
+      if (!allowedExercise(canonical, profile)) return clarify;
+      candidates.add(item);
     }
+    if (candidates.length != 1) return clarify;
+    final target = candidates.single;
+    final alts = _findAlternatives(
+      target,
+      profile: profile,
+      excludeIds: excludeIds,
+      trainerAlternatives: trainerAlternatives,
+      preferDifferentEquipment: true,
+      trainerOnly: true,
+    ).where((e) => e.equipment != target.equipment).take(3).toList();
 
-    if (pendingDay != null) searchPool(pendingDay.exercises, 4);
-    if (activePlan != null) {
-      searchPool(activePlan.days.expand((d) => d.exercises), 2);
-    }
-    searchPool(catalog, 0);
-
-    if (matched != null) {
-      final target = matched!;
-      final alts = _findAlternatives(
-        target,
-        profile: profile,
-        excludeIds: excludeIds,
-        trainerAlternatives: trainerAlternatives,
-        preferDifferentEquipment: true,
-        trainerOnly: true,
-      ).take(3).toList();
-
-      if (alts.isEmpty) {
-        return AiChatResponse(
-          reply:
-              'Alternativa temporal solo para hoy · ${target.name}\nNo pude confirmar una opción compatible aprobada por tu entrenador. Consultale antes de cambiar el ejercicio.',
-          action: const AiWorkoutAction(type: AiActionType.answer),
-        );
-      }
-
-      final altLines = alts
-          .map(
-            (e) =>
-                '• ${e.name} — ${target.sets}×${target.minReps}–${target.maxReps}, descanso ${target.restSeconds}s',
-          )
-          .join('\n');
-
+    if (alts.isEmpty) {
       return AiChatResponse(
         reply:
-            'Si **${target.name}** está ocupada, podés usar hoy cualquiera de estas alternativas equivalentes:\n\n$altLines\n\nAlternativa temporal solo para hoy: tu rutina guardada y tu historial siguen intactos. También podés cambiarlo en vivo con «Ver alternativa» dentro de tu sesión.',
+            'Alternativa temporal solo para hoy · ${target.name}\nNo pude confirmar una opción compatible aprobada por tu entrenador. Consultale antes de cambiar el ejercicio.',
         action: const AiWorkoutAction(type: AiActionType.answer),
       );
     }
 
-    // No se especificó qué máquina está ocupada
-    if (pendingDay != null && pendingDay.exercises.isNotEmpty) {
-      final machines = pendingDay.exercises
-          .where(
-            (e) =>
-                e.equipment == 'machine' ||
-                e.equipment == 'cable' ||
-                e.equipment == 'smith_machine' ||
-                e.equipment == 'barbell',
-          )
-          .toList();
-      final pool = machines.isNotEmpty ? machines : pendingDay.exercises;
-      final lines = <String>[];
-      for (final ex in pool.take(4)) {
-        final alt = _findAlternatives(
-          ex,
-          profile: profile,
-          excludeIds: excludeIds,
-          trainerAlternatives: trainerAlternatives,
-          preferDifferentEquipment: true,
-          trainerOnly: true,
-        ).firstOrNull;
-        if (alt != null) lines.add('• ${ex.name} → ${alt.name}');
-      }
-      if (lines.isEmpty) {
-        return const AiChatResponse(
-          reply:
-              '¿Cuál máquina está ocupada? Decime el ejercicio para revisar las alternativas aprobadas por el entrenador.',
-          action: AiWorkoutAction(type: AiActionType.requestMoreInformation),
-        );
-      }
-      return AiChatResponse(
-        reply:
-            '¿Cuál máquina está ocupada en tu sesión de hoy (${pendingDay.title})? Mientras me confirmás, estas son opciones rápidas equivalentes:\n\n${lines.join('\n')}\n\nAlternativa temporal solo para hoy: tu rutina guardada y tu historial siguen intactos.',
-        action: const AiWorkoutAction(type: AiActionType.requestMoreInformation),
-      );
-    }
+    final altLines = alts
+        .map(
+          (e) =>
+              '• ${e.name} — ${target.sets}×${target.minReps}–${target.maxReps}, descanso ${target.restSeconds}s',
+        )
+        .join('\n');
 
-    return const AiChatResponse(
+    return AiChatResponse(
       reply:
-          '¿Cuál máquina o ejercicio está ocupado? Dime el nombre (por ejemplo: prensa, jalón o pec deck) y te propongo una alternativa equivalente para hoy sin cambiar tu rutina.',
-      action: AiWorkoutAction(type: AiActionType.requestMoreInformation),
+          'Para reemplazar ${target.name} hoy, tu entrenador aprobó:\n\n$altLines\n\nAlternativa temporal solo para hoy: tu rutina guardada y tu historial siguen intactos. También podés cambiarlo en vivo con «Ver alternativa» dentro de tu sesión.',
+      action: const AiWorkoutAction(type: AiActionType.answer),
     );
   }
 

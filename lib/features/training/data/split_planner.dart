@@ -361,6 +361,26 @@ class SplitPlanner {
   static String redundancyFamily(WorkoutExercise e) =>
       _redundancyFamilies[e.id] ?? _redundancyFamilies[e.stableId] ?? e.id;
 
+  static bool isChestPress(WorkoutExercise e) =>
+      const {MovementSlot.chestHorizontalCompound, MovementSlot.chestInclineCompound}.contains(classifySlot(e));
+
+  static String? coverageNotice(WorkoutPlan plan, TrainingProfile profile) {
+    final trained = plan.days.expand((d) => d.exercises).expand(primaryMuscleKeys).toSet();
+    final missing = <String>{
+      for (final label in profile.priorityMuscles)
+        if (parsePriorityMuscles([label]).isNotEmpty &&
+            !parsePriorityMuscles([label]).any(trained.contains)) label.toLowerCase(),
+    };
+    if (!trained.any(_lowerMuscles.contains) && trained.any(_upperMuscles.contains)) {
+      missing.add('piernas');
+    }
+    if (!trained.any(_upperMuscles.contains) && trained.any(_lowerMuscles.contains)) {
+      missing.add('tren superior');
+    }
+    if (missing.isEmpty) return null;
+    return 'Cobertura parcial. Quedan fuera ${missing.join(', ')}. Revisá estas zonas con tu entrenador antes de ampliar el plan.';
+  }
+
   /// Nivel de demanda neuromuscular y fatiga sistémica.
   static FatigueTier fatigueTier(WorkoutExercise e) {
     if (e.type == 'cardio') return FatigueTier.low;
@@ -683,7 +703,14 @@ class SplitPlanner {
     }
 
     final splitType = selectSplitType(profile);
-    final blueprints = _blueprintsFor(splitType);
+    final usual = _blueprintsFor(splitType);
+    final available = pool.expand(primaryMuscleKeys).toSet();
+    final upperOnly = available.contains(MuscleGroupKey.pecho) &&
+        available.contains(MuscleGroupKey.espalda) && !available.any(_lowerMuscles.contains);
+    // No rellenar un día de piernas con ejercicios arbitrarios de torso.
+    final blueprints = upperOnly && usual.length > 1
+        ? _upperOnlyDays(usual)
+        : usual;
     final priorities = parsePriorityMuscles(profile.priorityMuscles);
     final volumeTargets = PrescriptionEngine.weeklyVolumeTargets(
       personalization,
@@ -998,6 +1025,7 @@ class SplitPlanner {
         required bool enforceMuscleCap,
       }) {
         if (usedIds.contains(prescribed.stableId)) return false;
+        if (isChestPress(prescribed) && selected.where(isChestPress).length >= 2) return false;
         if (selected.length >= maxTotalItems) return false;
         if (!permitsRecovery(selected, prescribed)) return false;
         if (prescribed.type == 'cardio') {
@@ -1318,7 +1346,7 @@ class SplitPlanner {
     }
 
     final plan = WorkoutPlan(
-      name: 'Rutina personalizada inicial',
+      name: upperOnly ? 'Rutina parcial de tren superior' : 'Rutina personalizada inicial',
       goal: profile.goal,
       createdAt: now,
       startDate: now,
@@ -1499,6 +1527,31 @@ class SplitPlanner {
       recommendedRecoveryHours: 24,
     );
     return draft.copyWith(estimatedMinutes: estimator.minutes(draft));
+  }
+
+  static List<_DayBlueprint> _upperOnlyDays(List<_DayBlueprint> usual) {
+    final patterns = _blueprintsFor(SplitType.pplUpperLower);
+    var index = 0;
+    return usual.map((day) {
+      if (day.isRecoveryDay) return day;
+      final i = index++;
+      final template = patterns[i % 2];
+      final slots = [...template.slots];
+      if (i.isEven) {
+        // Alternar el ángulo de press y dejar espacio a hombro y tríceps.
+        slots.removeAt((i ~/ 2).isEven ? 1 : 0);
+      } else if ((i ~/ 2).isOdd) {
+        final first = slots.first;
+        slots[0] = slots[1];
+        slots[1] = first;
+      }
+      return _DayBlueprint(
+        title: '${template.title} · torso ${i ~/ 2 + 1}',
+        focus: template.focus,
+        slots: slots,
+        regionMuscles: template.regionMuscles,
+      );
+    }).toList();
   }
 
   static List<_DayBlueprint> _blueprintsFor(SplitType type) {

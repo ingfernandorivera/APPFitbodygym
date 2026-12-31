@@ -129,6 +129,19 @@ class WorkoutQualityValidator {
         }
       }
 
+      final strength = allExercises.where((e) => e.type == 'strength').toList();
+      final fullWeek = plan.days.length >= 2 && strength.length >= 8;
+      bool hasSlot(Iterable<WorkoutExercise> pool, Set<MovementSlot> slots) =>
+          pool.any((e) => slots.contains(SplitPlanner.classifySlot(e)));
+      const pushes = {MovementSlot.chestHorizontalCompound, MovementSlot.chestInclineCompound, MovementSlot.verticalPushCompound};
+      const pulls = {MovementSlot.verticalPullCompound, MovementSlot.horizontalPullCompound};
+      if (fullWeek && hasSlot(effectiveCatalog, pushes) && hasSlot(effectiveCatalog, pulls) &&
+          hasSlot(strength, pushes) != hasSlot(strength, pulls) &&
+          strength.where((e) => {...pushes, ...pulls}.contains(SplitPlanner.classifySlot(e))).length >= 4) {
+        issues.add(const PlanIssue('distribution', 'plan',
+            'Distribuí empujes y tirones a lo largo de la semana.'));
+      }
+
       // 2. Recuperación
       if (plan.days.length == 7) {
         final hasLightDay =
@@ -155,6 +168,15 @@ class WorkoutQualityValidator {
             'Solapamiento consecutivo de alta demanda: ${analysis.consecutiveHeavyOverlaps.join(', ')}.',
           ),
         );
+      }
+    }
+
+    if (!allowSingleMuscle) {
+      for (final day in plan.days) {
+        if (day.exercises.where(SplitPlanner.isChestPress).length > 2) {
+          issues.add(PlanIssue('redundancy', 'Día ${day.dayNumber}',
+              'Hay demasiadas variantes de press de pecho en la misma sesión.'));
+        }
       }
     }
 

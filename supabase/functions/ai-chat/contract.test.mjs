@@ -90,6 +90,13 @@ export async function runContractTests(
   const check = (a, profile = null, current = null) =>
     sanitizeResponse(JSON.stringify(a), catalog, current, profile);
   testAssert(check(action).type, 'propose_workout');
+  const repetitive = structuredClone(action);
+  const pressDay = repetitive.payload.plan.days[0];
+  pressDay.exercises = ['dumbbell_press', 'incline_dumbbell_press', 'bench_press_barbell']
+    .map(id => ({...pressDay.exercises[0], id}));
+  testAssert(check(repetitive).type, 'answer');
+  pressDay.exercises.pop();
+  testAssert(check(repetitive).type, 'propose_workout');
   testAssert(
     check(action).payload.plan.days[0].exercises[0].movementPattern,
     'horizontal_pull',
@@ -112,6 +119,11 @@ export async function runContractTests(
   for (const limitations of ['Sin molestias', 'Sin dolor', 'No tengo lesiones', 'No tengo dolor.']) {
     testAssert(available({...profile, limitations}).join(), unrestricted.join(), limitations);
   }
+  const limited = available({...profile,limitations:'Espalda baja, Rodilla sensible'});
+  for(const id of ['close_grip_bench_press','close_grip_incline_bench_press','bench_press_barbell','squat_barbell','hip_thrust_smith','leg_press']) {
+    testAssert(limited.includes(id),false,id);
+  }
+  testAssert(limited.includes('dumbbell_curl'),true);
   const wrist = available({...profile, limitations:'Muñeca'});
   testAssert(wrist.length > 0, true);
   testAssert(wrist.join(), available({...profile, limitations:'Muneca'}).join());

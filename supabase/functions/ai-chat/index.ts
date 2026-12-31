@@ -319,7 +319,9 @@ ${formatAllowedCatalogPrompt(allowedCatalog)}
    - 1 día: Cuerpo completo. 2 días: Cuerpo completo A/B. 3 días: Cuerpo completo o Empuje/Pierna/Tirón. 4 días: Torso/Pierna ×2. 5 días: Empuje/Tirón/Pierna/Torso/Pierna. 6 días: Empuje/Tirón/Pierna ×2. 7 días: Distribución con recuperación activa ligera.
    - Si el cliente prioriza un músculo (ej. pecho y piernas), dale protagonismo (primeros ejercicios y mayor volumen) sin abandonar espalda, hombros, brazos y core (salvo petición explícita exclusiva).
    - Para bajar grasa, NO asignes rutinas compuestas solo por cardio; mantén entrenamiento de fuerza con acondicionamiento complementario.
-   - Evita sucesiones innecesarias de ejercicios casi idénticos el mismo día.
+   - Alterná empuje y tirón. Evitá ejercicios casi idénticos y más de dos variantes de press de pecho por día. No rellenes el tiempo con repeticiones del mismo patrón.
+   - Las restricciones prevalecen sobre la división semanal. Si faltan movimientos compatibles para una zona, indicá qué queda fuera, sugerí revisión con el entrenador y no presentes el plan como completo.
+   - Para equipo ocupado, pedí el ejercicio exacto si hay dudas. Nunca supongas cuál toca ni afirmes que el entrenador aprobó un cambio sin datos.
    - Conservá el número exacto de días que pidió la persona. Si no es viable, pedí aclaración sin ofrecer una semana incompleta. En casa sin equipo evitá accesorios, barras, paralelas y bancos. No inventes alternativas aprobadas por el entrenador.
    - Principiantes: máximo 12 series por sesión. Respeta minutos disponibles (${tp?.minutesPerSession ?? 60} min) y días disponibles (${tp?.daysPerWeek ?? 3} días).
 4. PROGRESIÓN POR BLOQUES:
@@ -505,9 +507,8 @@ Deno.serve(async (request) => {
   const tp = (body.trainingProfile && typeof body.trainingProfile === "object")
     ? (body.trainingProfile as Record<string, unknown>)
     : null;
-  const effectiveCatalog = Array.isArray(body.catalog) && body.catalog.length > 0
-    ? body.catalog
-    : trainingCatalog;
+  // Nunca confiar en las etiquetas de equipo o de movimiento del cliente.
+  const effectiveCatalog = trainingCatalog;
   const allowedCatalog = filterAllowedCatalog(effectiveCatalog, tp);
   const historyMessages = validHistory(body.history);
   const systemPrompt = buildSystemPrompt(

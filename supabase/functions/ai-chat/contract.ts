@@ -130,7 +130,7 @@ export function isExerciseAllowed(canonical: ObjectValue, profile: ObjectValue):
       if ((!arm && !leg && !spine) || (arm && (upper || canonical.equipment === "barbell" || canonical.equipment === "dumbbell")) || (leg && lower)) {
         return false;
       }
-      if (spine && (/hinge|core_flexion|core_rotation|vertical_push|shrug/.test(pattern) || /hiperextension|superman|barra|smith/.test(muscleText))) {
+      if (spine && (["barbell", "smith", "smith_machine"].includes(normalize(canonical.equipment)) || /hinge|core_flexion|core_rotation|vertical_push|shrug/.test(pattern) || /hiperextension|superman|barra|smith/.test(muscleText))) {
         return false;
       }
     }
@@ -275,6 +275,8 @@ export function sanitizeResponse(
   }
 
   const known = buildCatalogMap(catalog);
+  const chestPress = (exercise: ObjectValue) => exercise.compound === true &&
+    (exercise.movementPattern === "horizontal_push" || exercise.movementPattern === "incline_push");
   const totalWeeks = integer(p.totalWeeks, 1, 12)
     ? p.totalWeeks
     : (object(current) && integer(current.totalWeeks, 1, 12) ? current.totalWeeks : 4);
@@ -338,7 +340,11 @@ export function sanitizeResponse(
     const warmupMinutes = integer(currentDay.warmupMinutes, 1, 30) ? currentDay.warmupMinutes : undefined;
     let seconds = warmupMinutes ? warmupMinutes * 60 : 300;
     let totalSets = 0;
+    let chestPressCount = 0;
     for (const item of updatedExercises) {
+      const entry = known.get(String(item.catalogId ?? item.id)) ?? known.get(String(item.id));
+      if (!entry || (object(profile) && !isExerciseAllowed(entry, profile))) return fallback;
+      if (chestPress(entry) && ++chestPressCount > 2) return fallback;
       const exSets = integer(item.sets, 1, 6) ? item.sets : 0;
       const exMax = integer(item.targetMax, 1, 50) ? item.targetMax : 10;
       const exMin = integer(item.targetMin, 1, 50) ? item.targetMin : exMax;
@@ -406,6 +412,7 @@ export function sanitizeResponse(
     const exercises: ObjectValue[] = [];
     let seconds = warmupMinutes ? warmupMinutes * 60 : 300;
     let totalSets = 0;
+    let chestPressCount = 0;
 
     for (const e of day.exercises) {
       if (!object(e)) return fallback;
@@ -417,6 +424,7 @@ export function sanitizeResponse(
       if (ids.has(canonicalStableId) || !integer(e.sets, 1, 6) || !integer(e.restSeconds, canonical.type === "cardio" ? 0 : 15, 300) || !integer(e.targetMin, 1, 50) || !integer(e.targetMax, e.targetMin, 50) || !integer(e.targetRir, 0, 4)) return fallback;
       if (object(profile) && !isExerciseAllowed(canonical, profile)) return fallback;
 
+      if (chestPress(canonical) && ++chestPressCount > 2) return fallback;
       ids.add(canonicalStableId);
       totalSets += e.sets;
       seconds += exerciseSeconds(canonical, e);

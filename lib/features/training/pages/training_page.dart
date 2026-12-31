@@ -1,4 +1,8 @@
 import '../data/routine_profile.dart';
+import '../../assessment/data/training_profile_store.dart';
+import '../data/exercise_catalog.dart';
+import '../data/split_planner.dart';
+import '../data/workout_quality_validator.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -20,12 +24,14 @@ class _TrainingPageStateData {
     required this.history,
     this.manualAdvanceTimestamp,
     this.cycleResetTimestamp,
+    this.notice,
   });
 
   final WorkoutPlan? plan;
   final List<WorkoutSession> history;
   final DateTime? manualAdvanceTimestamp;
   final DateTime? cycleResetTimestamp;
+  final String? notice;
 }
 
 class TrainingPage extends StatefulWidget {
@@ -108,10 +114,30 @@ class _TrainingPageState extends State<TrainingPage> {
 
     return _TrainingPageStateData(
       plan: enrichedPlan,
+      notice: await _planNotice(plan),
       history: history,
       manualAdvanceTimestamp: manualAdvance,
       cycleResetTimestamp: cycleReset,
     );
+  }
+
+  Future<String?> _planNotice(WorkoutPlan plan) async {
+    if (store.storage.userId == null) return null;
+    try {
+      final profile = await routineProfile(TrainingProfileStore(storageUserId: store.storage.userId));
+      if (profile == null) return null;
+      final report = const WorkoutQualityValidator(ExerciseCatalog.exercises)
+          .evaluate(plan, profile: profile);
+      if (report.issues.any((i) => const {'limitation','unknown_id','excluded','days','metadata'}.contains(i.code))) {
+        return 'Tu rutina guardada ya no coincide con tu evaluación. En Chat IA, elegí «Crear mi rutina» para revisar una propuesta antes de aplicarla.';
+      }
+      if (report.issues.any((i) => const {'redundancy','distribution','recovery'}.contains(i.code))) {
+        return 'Revisá la distribución de tu rutina. Podés ver una nueva propuesta en Chat IA → Crear mi rutina.';
+      }
+      return SplitPlanner.coverageNotice(plan, profile);
+    } catch (_) {
+      return 'Revisá tu evaluación con el entrenador antes de continuar.';
+    }
   }
 
   Future<void> _checkLegacy() async {
@@ -232,6 +258,7 @@ class _TrainingPageState extends State<TrainingPage> {
   void initState() {
     super.initState();
     pageDataFuture = load();
+    TrainingProfileStore.changes.addListener(reload);
     WorkoutPlanStore.changes.addListener(reload);
     WorkoutHistoryStore.changes.addListener(reload);
   }
@@ -246,6 +273,7 @@ class _TrainingPageState extends State<TrainingPage> {
 
   @override
   void dispose() {
+    TrainingProfileStore.changes.removeListener(reload);
     WorkoutPlanStore.changes.removeListener(reload);
     WorkoutHistoryStore.changes.removeListener(reload);
     super.dispose();
@@ -798,6 +826,16 @@ class _TrainingPageState extends State<TrainingPage> {
                 ),
               ],
               const SizedBox(height: 14),
+              if (data?.notice case final String message)
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  margin: const EdgeInsets.only(bottom: 14),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF271F15),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(message, style: const TextStyle(color: Color(0xFFFFD897), height: 1.35)),
+                ),
               if (plan == null)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 40),

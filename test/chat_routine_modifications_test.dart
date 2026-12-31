@@ -404,11 +404,37 @@ void main() {
       expect(int.parse(match!.group(1)!), lessThanOrEqualTo(30));
     });
 
+    test('solo propone alternativas del entrenador con otro equipo para el ejercicio de hoy', () {
+      final curl = ex('low_pulley_bicep_curl');
+      final day = basePlan().days.first.copyWith(exercises: [curl]);
+      final plan = basePlan().copyWith(days: [day]);
+      AiChatResponse ask(Set<String> approved) => modifier().buildMachineBusyGuidance(
+        text: 'La polea del curl de bíceps en polea baja está ocupada',
+        activePlan: plan,
+        profile: intermediateProfile,
+        history: const [],
+        trainerAlternatives: {curl.id: approved},
+      );
+      expect(ask({}).reply, isNot(contains(ex('dumbbell_curl').name)));
+      final result = ask({'dumbbell_curl'});
+      expect(result.reply, contains(ex('dumbbell_curl').name));
+      expect(result.reply, contains('3×8–12'));
+      expect(result.action.type, AiActionType.answer);
+      expect(plan.days.first.exercises.single.id, curl.id);
+    });
+
     test('máquina ocupada específica y genérica no modifican la rutina', () {
       final plan = basePlan();
-      final specific = modifier().buildMachineBusyGuidance(
+      final outsideToday = modifier().buildMachineBusyGuidance(
         text: 'La máquina de prensa está ocupada',
         activePlan: plan,
+        profile: intermediateProfile,
+        history: const [],
+      );
+      expect(outsideToday.action.type, AiActionType.requestMoreInformation);
+      final specific = modifier().buildMachineBusyGuidance(
+        text: 'La máquina de prensa está ocupada',
+        activePlan: plan.copyWith(days: [plan.days[1]]),
         profile: intermediateProfile,
         history: const [],
       );
@@ -512,6 +538,28 @@ void main() {
         expect(allowedExercise(ex(id), p), isFalse, reason: id);
       }
       expect(allowedExercise(ex('belt_squat_calf_raise'), p), isTrue);
+    });
+
+    testWidgets('Frecuencia y preferencias se comprueban antes de llamar a la IA', (tester) async {
+      const id = 'qa-limites';
+      final store = TrainingProfileStore(storageUserId: id);
+      final plans = WorkoutPlanStore(storageUserId: id);
+      await store.save(intermediateProfile);
+      final service = _RecordingAiChatService();
+      await tester.pumpWidget(MaterialApp(theme: AppTheme.dark, home: Scaffold(body:
+        AiChatPage(storageUserId: id, profileStore: store, planStore: plans,
+          historyStore: WorkoutHistoryStore(storageUserId: id), chatService: service,
+          onOpenTraining: () {}),
+      )));
+      await tester.pumpAndSettle();
+      for (final query in ['Creame una rutina de 5 días para ganar masa muscular', 'No quiero hacer sentadillas']) {
+        await tester.enterText(find.byType(TextField), query);
+        await tester.tap(find.byIcon(Icons.send_rounded));
+        await tester.pumpAndSettle();
+        expect(find.textContaining(query.startsWith('Creame') ? 'evaluación permite 4' : 'excluir las sentadillas'), findsOneWidget);
+      }
+      expect(service.callCount, 0);
+      expect(await plans.load(), isNull);
     });
 
     testWidgets('Una propuesta de un día no se puede aplicar si se pidieron tres', (tester) async {

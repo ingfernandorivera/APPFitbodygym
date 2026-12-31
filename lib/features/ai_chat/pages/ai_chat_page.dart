@@ -1,4 +1,5 @@
 import '../../training/data/routine_profile.dart';
+import '../../training/data/split_planner.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -211,6 +212,23 @@ class _AiChatPageState extends State<AiChatPage> {
       }
 
       if (restored.isNotEmpty) {
+        if (restored.any((m) => m.status == 'pending' && m.response?.action.isProposal == true)) {
+          final profile = await chatProfile(restored);
+          final current = await planStore.load();
+          final review = await profileStore.needsReview();
+          final validator = WorkoutProposalValidator(ExerciseCatalog.exercises);
+          for (final m in restored) {
+            final action = m.response?.action;
+            if (action == null || !action.isProposal || m.status != 'pending') continue;
+            if (review || profile == null || validator.validate(
+              action, current: current, profile: profile,
+              expectedDays: m.expectedDays, allowSingleMuscle: m.allowSingleMuscle,
+            ).isNotEmpty) {
+              m.status = 'invalid';
+            }
+          }
+          if (!mounted) return;
+        }
         setState(() {
           messages.clear();
           messages.addAll(restored);
@@ -238,12 +256,26 @@ class _AiChatPageState extends State<AiChatPage> {
     }
   }
 
+  // Una preferencia del chat nunca elimina una limitación de la evaluación.
+  Future<TrainingProfile?> chatProfile([List<_ChatMessage>? history]) async {
+    final profile = await routineProfile(profileStore);
+    if (profile == null) return null;
+    for (final msg in (history ?? messages).reversed.where((m) => m.fromUser)) {
+      final query = normalized(msg.text).trim();
+      if (RegExp(r'^(?:ya )?(?:si quiero|quiero|volver a) (?:hacer |incluir )?sentadillas?[.!]?$').hasMatch(query)) break;
+      if (hasNegatedPreference(query, r'sentadillas?|squats?')) {
+        return profile.copyWith(preferences: '${profile.preferences}, sin sentadillas');
+      }
+    }
+    return profile;
+  }
+
   Future<void> changeProposal(_ChatMessage message, bool apply) async {
     if (working) return;
     setState(() => working = true);
     try {
       if (apply) {
-        final profile = await routineProfile(profileStore);
+        final profile = await chatProfile();
         if (profile == null) throw StateError("Falta evaluación");
         final saved = await WorkoutProposalValidator(ExerciseCatalog.exercises)
             .apply(
@@ -293,7 +325,7 @@ class _AiChatPageState extends State<AiChatPage> {
         );
         return;
       }
-      final profile = await routineProfile(profileStore);
+      final profile = await chatProfile();
       if (profile == null) {
         if (mounted) {
           addMessage('Completa primero tu evaluación para crear una rutina.');
@@ -328,15 +360,18 @@ class _AiChatPageState extends State<AiChatPage> {
             block: nextBlock,
             week: nextWeek,
           );
+      final notice = SplitPlanner.coverageNotice(plan, profile);
       final midBlockNote =
-          blockAssessment != null &&
+          current != null &&
+              const WorkoutQualityValidator(ExerciseCatalog.exercises).evaluate(current, profile: profile).isValid &&
+              blockAssessment != null &&
               blockAssessment.shouldKeepRoutine &&
-              blockAssessment.completedWeeks < current!.totalWeeks
+              blockAssessment.completedWeeks < current.totalWeeks
           ? ' Nota: sigues en la semana ${blockAssessment.currentWeek} del bloque ${current.block}; si no necesitas cambios grandes, conviene sostener la misma rutina para medir progreso real.'
           : '';
       final response = AiChatResponse(
         reply:
-            'Propuesta de rutina adaptada a tu evaluación. Revisa los días y ejercicios antes de aplicar.$midBlockNote',
+            'Propuesta de rutina adaptada a tu evaluación. Revisa los días y ejercicios antes de aplicar.${notice == null ? '' : ' $notice'}$midBlockNote',
         action: AiWorkoutAction(
           type: isNew
               ? AiActionType.proposeWorkout
@@ -608,7 +643,7 @@ class _AiChatPageState extends State<AiChatPage> {
     setState(() => working = true);
     try {
       final versions = await planStore.versions();
-      final profile = await routineProfile(profileStore);
+      final profile = await chatProfile();
       if (profile == null ||
           versions.length < 2 ||
           !WorkoutQualityValidator(
@@ -1437,7 +1472,7 @@ class _AiChatPageState extends State<AiChatPage> {
         TrainingProfile? currentProfile;
         try {
           currentPlan = await planStore.load();
-          currentProfile = await routineProfile(profileStore);
+          currentProfile = await chatProfile();
         } catch (_) {}
         addMessage(
           RoutineChatModifier().buildPainGuidance(
@@ -1456,7 +1491,7 @@ class _AiChatPageState extends State<AiChatPage> {
         await persist();
         return;
       }
-      final training = await routineProfile(profileStore);
+      final training = await chatProfile();
       final appUser = await appProfileStore.load();
       final userContext = UserProfileContext(
         trainingProfile: training,
@@ -1489,6 +1524,19 @@ class _AiChatPageState extends State<AiChatPage> {
         activePlan: activeWorkout,
         previousUserTexts: previousUserTexts,
       );
+
+      final days = RoutineChatModifier.requestedDays(text);
+      if (training != null && days != null && days > training.daysPerWeek &&
+          (normalized(text).contains('rutina') || _isRoutineChangeRequest(text))) {
+        addMessage('Pediste $days días y tu evaluación permite ${training.daysPerWeek}. Podés usar «Crear mi rutina» con tu disponibilidad actual o cambiarla en «Editar evaluación». Tu rutina sigue igual.');
+        await persist();
+        return;
+      }
+      if (training != null && RegExp(r'^(?:no quiero (?:hacer |incluir )?|sin |evitar )(?:las )?(?:sentadillas?|squats?)[.!]?$').hasMatch(normalized(text))) {
+        addMessage('En este chat voy a excluir las sentadillas de las propuestas. Elegí «Crear mi rutina» para ver el cambio antes de aplicarlo. Tu rutina guardada sigue igual.');
+        await persist();
+        return;
+      }
 
       if (intent.kind == ChatIntentKind.temporaryTodayTime &&
           intent.requestedMinutes != null) {
@@ -1618,7 +1666,7 @@ class _AiChatPageState extends State<AiChatPage> {
 
       final isChangeRequest = _isRoutineChangeRequest(text);
       final singleMuscleExclusive = _isExclusiveSingleMuscleRequest(text);
-      final requestedDays = RoutineChatModifier.requestedDays(text);
+      final requestedDays = days;
       final focusMuscles = _extractRequestedFocus(text, previousUserTexts);
 
       final history = messages
@@ -1724,10 +1772,13 @@ class _AiChatPageState extends State<AiChatPage> {
           await persist();
           return;
         }
+        final notice = training != null && reply.action.isProposal && reply.action.plan != null
+            ? SplitPlanner.coverageNotice(reply.action.plan!, training)
+            : null;
         setState(
           () => messages.add(
             _ChatMessage(
-              reply.reply,
+              notice == null ? reply.reply : '${reply.reply} $notice',
               response: reply,
               status: 'pending',
               expectedDays: requestedDays,
