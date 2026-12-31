@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../shared/presentation/atomic_design/atoms/gym_chat_icon.dart';
 import '../models/assessment_rules.dart';
 import '../models/assessment_step.dart';
 import '../models/training_profile.dart';
@@ -191,7 +192,7 @@ class TrainingProfileSummaryPage extends StatelessWidget {
                       Text(
                         membershipActive
                             ? 'Revisa tus respuestas y prepara tu rutina con el asistente. Si tienes molestias, consulta con un profesional antes de realizar movimientos que las agraven.'
-                            : 'Tu evaluación ya está guardada. Consulta en recepción cómo vincular o renovar tu membresía para acceder a entrenamiento, Chat IA y progreso. Puedes seguir editando tu evaluación.',
+                            : 'Tu evaluación ya está guardada. Consulta en recepción cómo vincular o renovar tu membresía para acceder a entrenamiento, GymChat y progreso. Puedes seguir editando tu evaluación.',
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: AppColors.textMuted,
                           height: 1.45,
@@ -215,16 +216,18 @@ class TrainingProfileSummaryPage extends StatelessWidget {
                             onOpenInfo?.call();
                           }
                         },
-                        icon: Icon(
-                          membershipActive
-                              ? Icons.chat_bubble_outline
-                              : Icons.info_outline,
-                        ),
+                        icon: membershipActive
+                            ? const GymChatIcon(
+                                size: 20,
+                                color: Colors.white,
+                                filled: true,
+                              )
+                            : const Icon(Icons.info_outline),
                         label: Padding(
                           padding: const EdgeInsets.symmetric(vertical: 14),
                           child: Text(
                             membershipActive
-                                ? 'Preparar mi rutina en Chat IA'
+                                ? 'Preparar mi rutina en GymChat'
                                 : 'Ver horarios del gimnasio',
                             style: const TextStyle(fontWeight: FontWeight.bold),
                           ),

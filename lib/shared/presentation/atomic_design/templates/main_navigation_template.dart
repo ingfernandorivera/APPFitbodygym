@@ -21,10 +21,25 @@ class MainNavigationTemplate extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final current = destinations[selectedIndex];
     return Scaffold(
       extendBody: true,
       appBar: AppBar(
-        title: Text(destinations[selectedIndex].label),
+        title: current.iconBuilder != null
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  current.iconBuilder!(
+                    context,
+                    selected: true,
+                    size: 24,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                  const SizedBox(width: 10),
+                  Text(current.label),
+                ],
+              )
+            : Text(current.label),
         actions: [
           IconButton(
             tooltip: 'Cerrar sesión',

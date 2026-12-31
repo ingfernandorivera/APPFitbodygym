@@ -1,8 +1,16 @@
 import 'package:flutter/material.dart';
 
+import '../../shared/presentation/atomic_design/atoms/gym_chat_icon.dart';
 import 'app_navigation_destination.dart';
 
 abstract final class AuthenticatedDestinations {
+  static Widget _buildGymChatIcon(
+    BuildContext context, {
+    required bool selected,
+    required double size,
+    required Color color,
+  }) => GymChatIcon(size: size, color: color, filled: selected);
+
   static const home = AppNavigationDestination(
     label: 'Inicio',
     icon: Icons.home_outlined,
@@ -18,10 +26,11 @@ abstract final class AuthenticatedDestinations {
   );
 
   static const aiChat = AppNavigationDestination(
-    label: 'Chat IA',
-    icon: Icons.auto_awesome_outlined,
-    selectedIcon: Icons.auto_awesome,
-    tooltip: 'Ir a Chat IA',
+    label: 'GymChat',
+    icon: Icons.forum_outlined,
+    selectedIcon: Icons.forum_rounded,
+    tooltip: 'Ir a GymChat',
+    iconBuilder: _buildGymChatIcon,
   );
 
   static const progress = AppNavigationDestination(

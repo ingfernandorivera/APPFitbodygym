@@ -49,7 +49,7 @@ class MembershipStatusCard extends StatelessWidget {
         (authorizedAccess
             ? 'Tienes acceso autorizado a todas las funciones protegidas de la app.'
             : !active
-            ? 'Tu membresía no está activa. Puedes usar Inicio, tu evaluación y Perfil. Renueva para acceder a entrenamiento, Chat IA y progreso.'
+            ? 'Tu membresía no está activa. Puedes usar Inicio, tu evaluación y Perfil. Renueva para acceder a entrenamiento, GymChat y progreso.'
             : warning
             ? 'Tu membresía vence en $days día(s).'
             : 'Tienes acceso a los beneficios de la app.');

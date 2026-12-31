@@ -66,14 +66,23 @@ class _FloatingDestination extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = selected ? AppColors.textPrimary : AppColors.textMuted;
-    final icon = Icon(
-      selected ? destination.selectedIcon : destination.icon,
-      size: selected ? 27 : 23,
-      color: selected ? Colors.white : color,
-      shadows: selected
-          ? const [Shadow(color: AppColors.brand, blurRadius: 12)]
-          : null,
-    );
+    final iconSize = selected ? 27.0 : 23.0;
+    final iconColor = selected ? Colors.white : color;
+    final icon = destination.iconBuilder != null
+        ? destination.iconBuilder!(
+            context,
+            selected: selected,
+            size: iconSize,
+            color: iconColor,
+          )
+        : Icon(
+            selected ? destination.selectedIcon : destination.icon,
+            size: iconSize,
+            color: iconColor,
+            shadows: selected
+                ? const [Shadow(color: AppColors.brand, blurRadius: 12)]
+                : null,
+          );
 
     return Semantics(
       button: true,

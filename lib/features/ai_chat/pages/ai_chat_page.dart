@@ -3,6 +3,8 @@ import '../../training/data/split_planner.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../shared/presentation/atomic_design/atoms/gym_chat_icon.dart';
+
 import '../../assessment/data/training_profile_store.dart';
 import '../../assessment/models/training_profile.dart';
 import '../../assessment/pages/training_assessment_page.dart';
@@ -165,7 +167,7 @@ class _AiChatPageState extends State<AiChatPage> {
   final scrollController = ScrollController();
   final messages = <_ChatMessage>[
     _ChatMessage(
-      'Hola. Puedo ayudarte a crear o modificar tu rutina, revisar tus datos de perfil y responder dudas sobre tu entrenamiento. ¿Qué necesitas?',
+      'Hola, soy GymChat. Puedo ayudarte a crear o modificar tu rutina, revisar tus datos de perfil y responder dudas sobre tu entrenamiento. ¿Qué necesitas?',
     ),
   ];
   var working = false;
@@ -652,7 +654,7 @@ class _AiChatPageState extends State<AiChatPage> {
       goal: goal,
       plannedMinutes: profile?.minutesPerSession ?? 60,
       days: parsedDays,
-      changeReason: 'Rutina diseñada y verificada por tu Coach IA',
+      changeReason: 'Rutina diseñada y verificada por GymChat',
       createdAt: DateTime.now(),
       block: 1,
       week: 1,
@@ -1965,7 +1967,14 @@ class _AiChatPageState extends State<AiChatPage> {
                     onSubmitted: (_) => sendMessage(),
                     decoration: const InputDecoration(
                       hintText: 'Escribe lo que necesitas...',
-                      prefixIcon: Icon(Icons.chat_bubble_outline),
+                      prefixIcon: Padding(
+                        padding: EdgeInsets.all(13),
+                        child: GymChatIcon(size: 20, filled: false),
+                      ),
+                      prefixIconConstraints: BoxConstraints(
+                        minWidth: 46,
+                        minHeight: 46,
+                      ),
                     ),
                   ),
                 ),

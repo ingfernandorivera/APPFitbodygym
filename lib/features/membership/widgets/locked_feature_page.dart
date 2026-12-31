@@ -1,10 +1,16 @@
 import 'package:flutter/material.dart';
 
 class LockedFeaturePage extends StatelessWidget {
-  const LockedFeaturePage({super.key, required this.title, required this.icon});
+  const LockedFeaturePage({
+    super.key,
+    required this.title,
+    required this.icon,
+    this.customIcon,
+  });
 
   final String title;
   final IconData icon;
+  final Widget? customIcon;
 
   @override
   Widget build(BuildContext context) {
@@ -14,7 +20,12 @@ class LockedFeaturePage extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 58, color: Theme.of(context).colorScheme.primary),
+            customIcon ??
+                Icon(
+                  icon,
+                  size: 58,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
             const SizedBox(height: 16),
             Text(
               title,

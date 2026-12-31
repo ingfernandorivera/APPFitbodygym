@@ -129,10 +129,10 @@ class _TrainingPageState extends State<TrainingPage> {
       final report = const WorkoutQualityValidator(ExerciseCatalog.exercises)
           .evaluate(plan, profile: profile);
       if (report.issues.any((i) => const {'limitation','unknown_id','excluded','days','frequency','metadata'}.contains(i.code))) {
-        return 'Tu rutina guardada ya no coincide con tu evaluación. En Chat IA, elegí «Crear mi rutina» para revisar una propuesta antes de aplicarla.';
+        return 'Tu rutina guardada ya no coincide con tu evaluación. En GymChat, elegí «Crear mi rutina» para revisar una propuesta antes de aplicarla.';
       }
       if (report.issues.any((i) => const {'redundancy','distribution','recovery'}.contains(i.code))) {
-        return 'Revisá la distribución de tu rutina. Podés ver una nueva propuesta en Chat IA → Crear mi rutina.';
+        return 'Revisá la distribución de tu rutina. Podés ver una nueva propuesta en GymChat → Crear mi rutina.';
       }
       return SplitPlanner.coverageNotice(plan, profile);
     } catch (_) {

@@ -9,10 +9,34 @@ class NavigationDestinationTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final unselectedColor =
+        Theme.of(context).navigationBarTheme.iconTheme?.resolve({})?.color ??
+        scheme.onSurfaceVariant;
+    final selectedColor =
+        Theme.of(
+          context,
+        ).navigationBarTheme.iconTheme?.resolve({WidgetState.selected})?.color ??
+        scheme.primary;
+
     return NavigationDestination(
       tooltip: destination.tooltip,
-      icon: Icon(destination.icon),
-      selectedIcon: Icon(destination.selectedIcon),
+      icon: destination.iconBuilder != null
+          ? destination.iconBuilder!(
+              context,
+              selected: false,
+              size: 24,
+              color: unselectedColor,
+            )
+          : Icon(destination.icon),
+      selectedIcon: destination.iconBuilder != null
+          ? destination.iconBuilder!(
+              context,
+              selected: true,
+              size: 24,
+              color: selectedColor,
+            )
+          : Icon(destination.selectedIcon),
       label: destination.label,
     );
   }

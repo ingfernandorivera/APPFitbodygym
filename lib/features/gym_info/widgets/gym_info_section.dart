@@ -64,7 +64,7 @@ class GymInfoSection extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      'Entrenamiento personalizado, rutinas con Coach IA y seguimiento en sala.',
+                      'Entrenamiento personalizado, rutinas con GymChat y seguimiento en sala.',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: AppColors.textMuted,
                       ),

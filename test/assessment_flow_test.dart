@@ -224,7 +224,7 @@ void main() {
       expect(find.text('Reanudar evaluación'), findsOneWidget);
       for (final item in [
         ('Entrenar', 'Entrenamiento bloqueado'),
-        ('Chat IA', 'Chat IA bloqueado'),
+        ('GymChat', 'GymChat bloqueado'),
         ('Progreso', 'Progreso bloqueado'),
       ]) {
         await tester.tap(find.text(item.$1).last);

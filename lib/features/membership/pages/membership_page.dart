@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/navigation/authenticated_destinations.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../data/repositories/member_profile_repository.dart';
+import '../../../shared/presentation/atomic_design/atoms/gym_chat_icon.dart';
 import '../../../shared/presentation/atomic_design/organisms/membership_status_card.dart';
 import '../../../shared/presentation/atomic_design/templates/main_navigation_template.dart';
 import '../../../shared/presentation/atomic_design/templates/membership_template.dart';
@@ -172,8 +174,13 @@ class _MembershipScreenState extends State<MembershipScreen> {
                     },
                   )
                 : const LockedFeaturePage(
-                    title: 'Chat IA bloqueado',
-                    icon: Icons.auto_awesome,
+                    title: 'GymChat bloqueado',
+                    icon: Icons.forum_rounded,
+                    customIcon: GymChatIcon(
+                      size: 58,
+                      color: AppColors.brand,
+                      filled: true,
+                    ),
                   ),
             membership.active
                 ? ProgressPage(storageUserId: assessmentStore.userId)
