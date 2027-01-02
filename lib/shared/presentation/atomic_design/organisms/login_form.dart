@@ -61,6 +61,10 @@ class _LoginFormState extends State<LoginForm> {
   }
 
   Future<void> login() async {
+    if (email.text.trim().isEmpty || password.text.isEmpty) {
+      setState(() => error = 'Ingresa tu correo y contraseña para continuar.');
+      return;
+    }
     setState(() {
       loading = true;
       error = null;

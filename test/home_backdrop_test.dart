@@ -4,6 +4,7 @@ import 'package:fit_body_gym/features/assessment/data/training_profile_store.dar
 import 'package:fit_body_gym/features/assessment/models/training_profile.dart';
 import 'package:fit_body_gym/features/assessment/widgets/assessment_entry.dart';
 import 'package:fit_body_gym/features/auth/pages/login_page.dart';
+import 'package:fit_body_gym/features/auth/widgets/login_gym_info_section.dart';
 import 'package:fit_body_gym/features/gym_info/widgets/gym_info_section.dart';
 import 'package:fit_body_gym/features/home/pages/home_page.dart';
 import 'package:fit_body_gym/features/membership/models/membership_status.dart';
@@ -228,6 +229,48 @@ void main() {
       ]) {
         expect(find.text(label), findsOneWidget);
       }
+    },
+  );
+
+  testWidgets(
+    'LoginScreen muestra horarios, precios, Instagram oficial y valida campos vacíos',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(theme: AppTheme.dark, home: const LoginScreen()),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      for (final label in [
+        'Horarios',
+        'Precios y membresías',
+        'Pase diario',
+        r'$2',
+        'Membresía mensual',
+        r'$20',
+        r'Inscripción de $10 una sola vez',
+        'Instagram oficial',
+        '@fitbodygym.bernal',
+      ]) {
+        expect(find.text(label), findsOneWidget);
+      }
+      expect(
+        LoginGymInfoSection.instagramUrl,
+        'https://www.instagram.com/fitbodygym.bernal/?hl=es',
+      );
+
+      await tester.tap(find.text('INGRESAR'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Ingresa tu correo y contraseña para continuar.'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
     },
   );
 }
